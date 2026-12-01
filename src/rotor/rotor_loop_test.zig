@@ -26,7 +26,7 @@ test "a loop names a descriptor a host can wait on, on every backend but io_urin
     defer loop.deinit();
     // The conformance suite holds each backend to what a host sees on this descriptor. This holds
     // the public `Loop` to its backend's answer (decision 23).
-    try testing.expectEqual(backend() == .uring, loop.wait_descriptor() == null);
+    try testing.expectEqual(backend() == .io_uring, loop.wait_descriptor() == null);
 }
 
 test "a loop reads the wakes its backend dropped" {

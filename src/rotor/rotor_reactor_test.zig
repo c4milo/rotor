@@ -125,7 +125,7 @@ test "a reactor built through the public module runs a record, a poller and a ta
     try host.drain(&events);
     host.assert_empty();
     try testing.expectEqual(0, host.in_flight());
-    try testing.expectEqual(backend() == .uring, host.wait_descriptor() == null);
+    try testing.expectEqual(backend() == .io_uring, host.wait_descriptor() == null);
     try testing.expect(host.statistics().sample_mask >= 1);
     _ = host.heartbeat();
 }

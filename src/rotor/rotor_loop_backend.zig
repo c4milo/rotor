@@ -32,11 +32,33 @@ comptime {
     }
 }
 
-/// A backend a process can run, as `rotor.backend()` reports it.
-pub const Backend = enum { uring, epoll, kqueue };
+/// A backend a process can run, as `rotor.backend()` reports it. Each is named as its kernel names
+/// the interface, so a log that prints the tag says `io_uring` (decision 20, amendment of
+/// 2026-12-01).
+pub const Backend = enum { io_uring, epoll, kqueue };
 
-/// The backends this build carries: one member of each union in `rotor_loop.zig` per value.
+/// The backends this build carries, each named for its module: one member of each union in
+/// `rotor_loop.zig` per value. `backend_of` and `tag_of` convert between a tag and a `Backend`.
 pub const Tag = if (linux) enum { uring, epoll } else enum { kqueue };
+
+/// The backend `tag` names, as `rotor.backend()` reports it.
+pub fn backend_of(tag: Tag) Backend {
+    if (comptime !linux) return .kqueue;
+    return switch (tag) {
+        .uring => .io_uring,
+        .epoll => .epoll,
+    };
+}
+
+/// The tag of `wanted`, or null when this build does not carry it.
+fn tag_of(wanted: Backend) ?Tag {
+    if (comptime !linux) return if (wanted == .kqueue) .kqueue else null;
+    return switch (wanted) {
+        .io_uring => .uring,
+        .epoll => .epoll,
+        .kqueue => null,
+    };
+}
 
 /// The module of the backend `tag` names.
 pub fn module(comptime tag: Tag) type {
@@ -89,7 +111,7 @@ pub const RequireError = error{
 /// so that is not a refusal here either, and `Loop.init` reports it. epoll and kqueue are not
 /// asked for: `Loop.init` reports a kernel that lacks what they need.
 pub fn require(wanted: Backend) RequireError!void {
-    const tag = std.meta.stringToEnum(Tag, @tagName(wanted)) orelse return error.Unsupported;
+    const tag = tag_of(wanted) orelse return error.Unsupported;
     // Darwin carries one backend, so there is nothing to store.
     if (comptime !linux) return;
     const undecided = choice.load() == choice.undecided;
@@ -141,21 +163,27 @@ test "a kept choice is read, not asked again: a thousand asks cost far less than
     try testing.expect(best_ns < bound_ns);
 }
 
-/// The backend `tag` names, as a caller names it.
-fn backend_of(tag: Tag) Backend {
-    return std.meta.stringToEnum(Backend, @tagName(tag)).?;
+test "each tag maps to one backend and back, and io_uring prints as the kernel spells it" {
+    for (std.meta.tags(Tag)) |tag| try testing.expectEqual(tag, tag_of(backend_of(tag)).?);
+    if (comptime !linux) {
+        try testing.expectEqual(null, tag_of(.io_uring));
+        try testing.expectEqual(null, tag_of(.epoll));
+        return;
+    }
+    try testing.expectEqual(null, tag_of(.kqueue));
+    try testing.expectEqualStrings("io_uring", @tagName(backend_of(.uring)));
 }
 
 test "requiring the backend the process runs changes nothing, and requiring another is refused" {
     if (comptime !linux) {
         // One backend on Darwin: it is the one a process runs, and the Linux ones cannot run here.
         try require(.kqueue);
-        try testing.expectError(error.Unsupported, require(.uring));
+        try testing.expectError(error.Unsupported, require(.io_uring));
         try testing.expectError(error.Unsupported, require(.epoll));
         return;
     }
     const standing = chosen();
-    const other: Backend = if (standing == .uring) .epoll else .uring;
+    const other: Backend = if (standing == .uring) .epoll else .io_uring;
     try require(backend_of(standing));
     try require(backend_of(standing));
     try testing.expectError(error.OtherBackendChosen, require(other));
@@ -205,11 +233,11 @@ test "requiring io_uring where the kernel refuses a ring is an error, with no fa
     choice.plant(choice.undecided);
     defer choice.plant(@intFromEnum(kernel_says));
     if (kernel_says == .uring) {
-        try require(.uring);
+        try require(.io_uring);
         try testing.expectEqual(Tag.uring, chosen());
         return;
     }
-    try testing.expectError(error.Unsupported, require(.uring));
+    try testing.expectError(error.Unsupported, require(.io_uring));
     // Nothing was stored: the caller asked for io_uring by name, so the process does not run epoll
     // in its place, and the caller may still require epoll itself.
     try testing.expectEqual(choice.undecided, choice.load());

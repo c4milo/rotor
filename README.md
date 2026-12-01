@@ -73,7 +73,7 @@ pieces makes a `rotor.Reactor(rotor.Loop)` in place of a `rotor.Loop` when it mo
 > **In a container, Linux runs epoll unless io_uring is allowed.** Docker's default seccomp
 > profile refuses io_uring. Run with `--security-opt seccomp=unconfined`, or a profile that allows
 > the io_uring system calls, to get io_uring. `rotor.backend()` says which backend a process runs;
-> a program that needs io_uring checks it at startup, or calls `rotor.require_backend(.uring)`
+> a program that needs io_uring checks it at startup, or calls `rotor.require_backend(.io_uring)`
 > first, which fails where the kernel refuses io_uring.
 
 > [!IMPORTANT]

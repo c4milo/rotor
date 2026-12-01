@@ -48,7 +48,7 @@ Then `const rotor = @import("rotor");`. The module picks the backend for the hos
 macOS it is kqueue. On Linux it is io_uring, **and epoll where the kernel refuses io_uring**, as
 Docker's default seccomp profile does and as `io_uring_disabled` does: the first thing that needs
 the answer asks the kernel for a ring, and the answer holds for the life of the process.
-`rotor.backend()` says which one runs (`.uring`, `.epoll` or `.kqueue`), so the fallback is never
+`rotor.backend()` says which one runs (`.io_uring`, `.epoll` or `.kqueue`), so the fallback is never
 silent. Every backend carries the same surface, so the program is the same whichever runs. rotor
 builds in Debug and ReleaseSafe; its assertions stay on in production, and it offers no mode that
 removes them.
@@ -58,11 +58,11 @@ program runs where io_uring does not. A program that must have io_uring checks `
 start and refuses to go on without it.
 
 A program that cannot take whichever backend the kernel allows names one itself:
-`rotor.require_backend(.epoll)`, or `.uring` or `.kqueue` (decision 23). It is the first call the
+`rotor.require_backend(.epoll)`, or `.io_uring` or `.kqueue` (decision 23). It is the first call the
 program makes on the module, because `sync`, a `Registry`, a `Loop` and `backend()` each make the
 choice when none is made, and the choice holds for the life of the process. The call answers
 `RequireError`: `OtherBackendChosen` when the process already runs another backend, and
-`Unsupported` when this host cannot run the one asked for, which covers `.uring` on a kernel that
+`Unsupported` when this host cannot run the one asked for, which covers `.io_uring` on a kernel that
 refuses a ring. It never falls back, and an error stores nothing. Requiring the backend the process
 already runs succeeds.
 

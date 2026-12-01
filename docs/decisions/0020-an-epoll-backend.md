@@ -482,3 +482,19 @@ Each has a proposed answer, and the implementation follows it until Camilo rules
    backend: `rotor.require_backend` stores the choice before anything else asks, as a call at run
    time and not a build option. The fallback above is unchanged, and is what a process gets when
    it requires nothing.
+
+## Amendment, 2026-12-01: the backend is named `io_uring`
+
+Camilo ruled on 2026-12-01 that `rotor.Backend` names the io_uring backend `.io_uring`, and no
+longer `.uring`. A program that prints the tag, as `{t}` does, then writes the name that the kernel
+and its documentation use. A benchmark's log says `io_uring`, and its reader does not have to know
+that `uring` is the module's name.
+
+- **Only the public name moves.** The module, its build option and `Tag`, the type of the unions in
+  `rotor_loop.zig`, keep `uring`. `backend_of` and `tag_of` in `rotor_loop_backend.zig` convert
+  between a `Tag` and a `Backend`.
+- **It breaks a caller that names the tag.** `require_backend(.uring)` and a comparison with
+  `.uring` become `.io_uring`. A caller that compares `@tagName(rotor.backend())` with a string
+  compares with `"io_uring"`.
+- **Older records name the tag `.uring`.** Decisions 23 and 35 and the text above this section
+  keep the name they had when they were written. Read `.uring` there as `.io_uring`.

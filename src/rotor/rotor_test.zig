@@ -105,7 +105,7 @@ test "the process runs io_uring where the kernel takes a ring, and epoll where i
         .PERM, .NOSYS => true,
         else => return error.SkipZigTest,
     };
-    try testing.expectEqual(if (refused) Backend.epoll else Backend.uring, backend());
+    try testing.expectEqual(if (refused) Backend.epoll else Backend.io_uring, backend());
     // The choice holds: a second ask is answered the same, from what the first kept.
     try testing.expectEqual(backend(), backend());
 }
@@ -114,7 +114,7 @@ test "the public module requires a backend: the one that runs is granted, anothe
     // `rotor_loop_backend.zig` holds the tests of each outcome. This one holds the public call to
     // them: a call that granted everything, or refused everything, fails here.
     try require_backend(backend());
-    const others = [_]Backend{ .uring, .epoll, .kqueue };
+    const others = [_]Backend{ .io_uring, .epoll, .kqueue };
     for (others) |other| {
         if (other == backend()) continue;
         const refusal = require_backend(other);

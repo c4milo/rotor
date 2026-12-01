@@ -9,7 +9,7 @@
 //! files, the benchmarks and the conformance suite, which live in this tree: they are not API, and
 //! no dependent package can reach them (Camilo's ruling of 2026-09-22).
 //!
-//! The backend is this host's. On Darwin it is `kqueue`. On Linux it is `uring` where the kernel
+//! The backend is this host's. On Darwin it is `kqueue`. On Linux it is `io_uring` where the kernel
 //! gives the process a ring and `epoll` where the kernel refuses one, chosen once per process and
 //! reported by `backend()` (decision 20, open question 5; `rotor_loop_backend.zig` says how). A
 //! process that cannot take whichever the kernel allows names one first, with `require_backend`
@@ -110,14 +110,12 @@ pub const statistics = struct {
 pub const Backend = loop_module.Backend;
 
 /// The backend this process runs. On Linux the first call asks the kernel for an io_uring ring, the
-/// way a loop would, and the answer holds for the life of the process: `uring` where the kernel
+/// way a loop would, and the answer holds for the life of the process: `io_uring` where the kernel
 /// gives one, `epoll` where it refuses, as Docker's default seccomp profile does. On Darwin it is
 /// `kqueue`. Whatever needs the choice first makes it, so `sync`, a `Registry` and a `Loop` all
 /// agree.
 pub fn backend() Backend {
-    return switch (loop_module.chosen()) {
-        inline else => |tag| @field(Backend, @tagName(tag)),
-    };
+    return loop_module.backend_of(loop_module.chosen());
 }
 
 /// The named group `name` of the program's root declaration, `rotor_scheduling_groups`. The program
@@ -139,9 +137,9 @@ pub const RequireError = loop_module.RequireError;
 /// make the choice when none is made, and it holds for the life of the process. It stores the
 /// choice when none is stored and succeeds when the process already runs `wanted`. It answers
 /// `OtherBackendChosen` when the process already runs another backend, and `Unsupported` when this
-/// host cannot run `wanted`: `epoll` or `uring` on Darwin, `kqueue` on Linux, and `uring` where the
-/// kernel refuses this process a ring. It never falls back, because the caller named the backend:
-/// an error stores nothing, and `backend()` reports the choice as before.
+/// host cannot run `wanted`: `epoll` or `io_uring` on Darwin, `kqueue` on Linux, and `io_uring`
+/// where the kernel refuses this process a ring. It never falls back, because the caller named the
+/// backend: an error stores nothing, and `backend()` reports the choice as before.
 pub fn require_backend(wanted: Backend) RequireError!void {
     return loop_module.require(wanted);
 }

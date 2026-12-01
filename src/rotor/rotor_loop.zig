@@ -22,6 +22,7 @@ pub const Backend = backend_module.Backend;
 pub const Tag = backend_module.Tag;
 pub const module = backend_module.module;
 pub const chosen = backend_module.chosen;
+pub const backend_of = backend_module.backend_of;
 pub const RequireError = backend_module.RequireError;
 pub const require = backend_module.require;
 
