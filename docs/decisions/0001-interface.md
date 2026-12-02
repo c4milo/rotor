@@ -54,6 +54,15 @@ Decision 22 built that adapter in the public module, and Camilo removed it on 20
 rotor's module graph. rotor does not depend on that package, and no source file of rotor names it.
 The four parts stay as they are, the record of what Camilo accepted on 2026-09-19.
 
+Amended on 2026-12-02 by decision 36, steps 2 and 3. A new module, `xdp`, under `src/xdp/`, holds
+AF_XDP for datagrams on Linux. The graph gains four edges:
+
+- `xdp` to `core` and `xdp` to `linux_shared`, which Camilo ruled on 2026-12-02.
+- `rotor` to `xdp`, which Camilo ruled the same day. The public module names it `rotor.xdp` on
+  Linux.
+- `conformance` to `xdp`, for the scenarios of decision 36, step 3, which skip off Linux. That
+  record's amendment of 2026-12-02 says why the step needs it.
+
 ## Context
 
 Zig 0.16 defines `std.Io`, an interface of function pointers. rotor can implement that table

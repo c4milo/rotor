@@ -71,7 +71,7 @@ readonly ipv6_option='net.ipv6.conf.all.disable_ipv6=0'
 # the conformance suite against it, and its halt scenarios. The epoll backend exists for a container
 # nobody relaxed (docs/decisions/0020-an-epoll-backend.md), so relaxing it for these would prove
 # nothing: they must pass in the environment that refuses io_uring.
-readonly confined_executables=' epoll conformance-epoll epoll_linux_scenarios linux-shared linux-shared-libc '
+readonly confined_executables=' epoll conformance-epoll conformance-epoll-xdp epoll_linux_scenarios linux-shared linux-shared-libc '
 # The epoll suite with each reaped batch shuffled runs confined too. Its name ends with its seed
 # (build/shuffle.zig), so it is matched by this prefix and not listed above.
 readonly confined_prefix='conformance-epoll-shuffle-seed-'
@@ -86,6 +86,19 @@ readonly spinning_tests=' conformance-uring conformance-epoll '
 readonly spin_environment='ROTOR_CONFORMANCE_SPIN_NS=50000'
 # The environment a container is given: empty, except for the second run above.
 environment_options=()
+# The executables of the AF_XDP scenarios of decision 36, step 3: each suite filtered to them
+# (build/linux.zig). Each scenario makes two network namespaces, a veth pair between them, and an
+# XDP program on one end, so its container is given the capabilities for that, and no other
+# container is. In every other container the scenarios skip. Here the environment variable makes a
+# refused namespace a failure, so a run that lost the capabilities cannot pass by skipping. The
+# epoll one keeps Docker's default seccomp profile, which allows unshare, setns and bpf to a
+# process with these capabilities.
+readonly xdp_tests=' conformance-uring-xdp conformance-epoll-xdp '
+readonly xdp_options=(
+  --cap-add NET_ADMIN --cap-add BPF --cap-add SYS_ADMIN --env ROTOR_CONFORMANCE_XDP=1
+)
+# The options a container is given beyond the profile: empty, except for the executables above.
+capability_options=()
 # The directory `zig build test-linux` installs into, relative to the top of the work tree.
 readonly install_directory='zig-out/linux'
 # The file `zig build test-linux` touches after its last install (build/linux.zig).
@@ -159,6 +172,7 @@ in_container() {
   local label="$1"
   shift
   docker_limit_run "$label" '' --rm ${environment_options[@]+"${environment_options[@]}"} \
+    ${capability_options[@]+"${capability_options[@]}"} \
     --security-opt "$security_option" --sysctl "$ipv6_option" \
     --volume "$out:$mount_point:ro" "$image" "$@"
 }
@@ -169,6 +183,7 @@ in_default_container() {
   local label="$1"
   shift
   docker_limit_run "$label" '' --rm ${environment_options[@]+"${environment_options[@]}"} \
+    ${capability_options[@]+"${capability_options[@]}"} \
     --sysctl "$ipv6_option" --volume "$out:$mount_point:ro" "$image" "$@"
 }
 
@@ -186,9 +201,14 @@ run_with() {
 }
 
 # Runs one installed executable: relaxed, confined, or both, as the lists above say, and all of
-# that a second time with a spin budget for an executable `spinning_tests` names.
+# that a second time with a spin budget for an executable `spinning_tests` names. An executable that
+# `xdp_tests` names is given its capabilities.
 run() {
   local name="$1"
+  if [[ "$xdp_tests" == *" $name "* ]]; then
+    echo "linux_test: $name, with the capabilities of the AF_XDP scenarios"
+    capability_options=("${xdp_options[@]}")
+  fi
   run_once "$name"
   if [[ "$spinning_tests" == *" $name "* ]]; then
     echo "linux_test: $name again, with $spin_environment"
@@ -196,6 +216,7 @@ run() {
     run_once "$name"
     environment_options=()
   fi
+  capability_options=()
 }
 
 # Runs one installed executable once: relaxed, confined, or both, as the lists above say.

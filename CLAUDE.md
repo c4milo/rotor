@@ -211,6 +211,8 @@ was about to push.
   `rotor.xdp` on Linux (decision 36, edges Camilo ruled on 2026-12-02); nothing imports `bench`. There is no `adapter`: decision 22 built one and removed it on 2026-11-05.
   `conformance` imports `core`, `reactor` and the backend under test, which the build hands it as
   its `backend` import, so one suite tests every backend, and the reactor over each (decision 10).
+  It also imports `xdp`, for the AF_XDP scenarios, which skip off Linux (decision 36, amendment of
+  2026-12-02).
   `core`, `linux_shared`, `uring`, `kqueue`, `epoll`, `reactor` and `xdp` exist today. `bench/` sits
   outside `src/` and outside the graph; `build/bench.zig` wires it, and `build/bench_work.zig` gives
   `bench/work/work.zig` the `reactor` import for the reactor's rows.
@@ -293,7 +295,10 @@ was about to push.
   (decision 23). `conformance-uring` and
   `conformance-epoll` run a second time with a spin budget, as `zig build test` runs the host's,
   and a third time shuffled, as `conformance-uring-shuffle-seed-N` and
-  `conformance-epoll-shuffle-seed-N`.
+  `conformance-epoll-shuffle-seed-N`. `conformance-uring-xdp` and `conformance-epoll-xdp` hold the
+  two suites' AF_XDP scenarios alone (decision 36, step 3), and they alone get `NET_ADMIN`, `BPF`
+  and `SYS_ADMIN`. There a scenario that may not make a namespace fails, and does not skip. The
+  epoll one keeps the default seccomp profile.
   Each example then runs both ways too, against its checker when it has one. It prints the kernel release the container sees, because decision 2 sets the floor at
   Linux 6.17, and the probe exits non-zero naming the first feature of that record's table that
   the kernel lacks. Last, the script runs the halt check, built for Linux, on the scenarios a Mac
@@ -332,7 +337,10 @@ was about to push.
   `bash tools/xdp_check.sh` runs `rotor.xdp` on a veth pair through `rotor.Loop` with the public
   API alone, once on io_uring and once on epoll. Each runs as root, needs iproute2 and ethtool,
   and adds a device to the host, so no gate runs either. `zig build test` runs their unit tests,
-  and the halt check runs `tools/halt/xdp_scenarios.zig`.
+  and the halt check runs `tools/halt/xdp_scenarios.zig`. The conformance scenarios of
+  `src/conformance/conformance_xdp.zig` make a veth pair in network namespaces of their own: each
+  suite runs them, and they skip without `CAP_SYS_ADMIN`, as for a user or in a gate's container
+  without the capabilities. The Linux gate runs them with the capabilities.
 - Format: `zig build fmt`.
 - Guide: `zig build guide` — installs pepegrillo's performance method to
   `zig-out/docs/performance/` (`build/guide.zig`). It builds nothing, and

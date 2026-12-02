@@ -49,6 +49,10 @@ const halt_manifest_name = "halt.manifest";
 /// the checker against the example, or the example on its own.
 const examples_manifest_name = "examples.manifest";
 
+/// What the executables of the AF_XDP scenarios keep of their suite: the scenarios whose names start
+/// with it (src/conformance/conformance_xdp.zig).
+const xdp_filter = "xdp: ";
+
 /// The io_uring probe, which tools/linux_test.sh runs before any test. It is not in the manifest:
 /// the script names it, so a build that stops installing it fails the run.
 const probe_name = "uring_probe";
@@ -67,7 +71,11 @@ pub fn add(b: *std.Build, optimize: std.builtin.OptimizeMode, shuffle_seed: u64)
 
     // One line per module whose tests run under Linux: `uring` joins here when it exists. `kqueue`
     // never does, because its tests need the kernel of a Mac.
-    const unit_tests = [_]struct { name: []const u8, module: *std.Build.Module }{
+    const unit_tests = [_]struct {
+        name: []const u8,
+        module: *std.Build.Module,
+        filters: []const []const u8 = &.{},
+    }{
         .{ .name = "core", .module = graph.core },
         // The optional layer over a loop (decision 33).
         .{ .name = "reactor", .module = graph.reactor },
@@ -98,6 +106,11 @@ pub fn add(b: *std.Build, optimize: std.builtin.OptimizeMode, shuffle_seed: u64)
             .name = shuffle.name(b, "epoll", shuffle_seed),
             .module = shuffled.conformance_epoll,
         },
+        // The AF_XDP scenarios of the two suites alone (decision 36, step 3). Each needs a
+        // namespace and a device of its own, which every container above refuses, so there they
+        // skip. `tools/linux_test.sh` runs these two with the capabilities they need.
+        .{ .name = "conformance-uring-xdp", .module = graph.conformance_uring, .filters = &.{xdp_filter} },
+        .{ .name = "conformance-epoll-xdp", .module = graph.conformance_epoll, .filters = &.{xdp_filter} },
         // The public module picks `uring` on this target, and its tests drive a loop through it.
         .{ .name = "rotor", .module = graph.rotor },
         // The harness is outside the module graph, and nothing built it for Linux until
@@ -117,7 +130,7 @@ pub fn add(b: *std.Build, optimize: std.builtin.OptimizeMode, shuffle_seed: u64)
 
     var manifest: []const u8 = "";
     for (unit_tests) |entry| {
-        const tests = b.addTest(.{ .name = entry.name, .root_module = entry.module });
+        const tests = b.addTest(.{ .name = entry.name, .root_module = entry.module, .filters = entry.filters });
         stamp.step.dependOn(&install(b, tests).step);
         manifest = b.fmt("{s}{s}\n", .{ manifest, entry.name });
     }

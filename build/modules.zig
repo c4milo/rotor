@@ -100,10 +100,17 @@ pub fn add_with(
     const uring = create(b, "src/uring/uring.zig", target, optimize);
     uring.addImport("core", core);
     uring.addImport("linux_shared", linux_shared);
+    // The two edges of decision 36, which Camilo ruled on 2026-12-02 with the third, `rotor` to
+    // `xdp`: `xdp` to `core` and `xdp` to `linux_shared`. Each conformance suite imports it for
+    // the scenarios of `conformance_xdp.zig` (decision 36, step 3), which skip off Linux.
+    const xdp = create(b, "src/xdp/xdp.zig", target, optimize);
+    xdp.addImport("core", core);
+    xdp.addImport("linux_shared", linux_shared);
     const conformance_uring = create(b, "src/conformance/conformance.zig", target, optimize);
     conformance_uring.addImport("core", core);
     conformance_uring.addImport("reactor", reactor);
     conformance_uring.addImport("backend", uring);
+    conformance_uring.addImport("xdp", xdp);
     const kqueue = create(b, "src/kqueue/kqueue.zig", target, optimize);
     kqueue.addImport("core", core);
     const epoll = create(b, "src/epoll/epoll.zig", target, optimize);
@@ -113,15 +120,12 @@ pub fn add_with(
     conformance_epoll.addImport("core", core);
     conformance_epoll.addImport("reactor", reactor);
     conformance_epoll.addImport("backend", epoll);
+    conformance_epoll.addImport("xdp", xdp);
     const conformance_kqueue = create(b, "src/conformance/conformance.zig", target, optimize);
     conformance_kqueue.addImport("core", core);
     conformance_kqueue.addImport("reactor", reactor);
     conformance_kqueue.addImport("backend", kqueue);
-    // The two edges of decision 36, which Camilo ruled on 2026-12-02 with the third, `rotor` to
-    // `xdp`: `xdp` to `core` and `xdp` to `linux_shared`.
-    const xdp = create(b, "src/xdp/xdp.zig", target, optimize);
-    xdp.addImport("core", core);
-    xdp.addImport("linux_shared", linux_shared);
+    conformance_kqueue.addImport("xdp", xdp);
     // The public module sees both backends and chooses one by host. Nothing else imports both.
     const rotor = public(b, "rotor", "src/rotor/rotor.zig", target, optimize);
     rotor.addImport("core", core);

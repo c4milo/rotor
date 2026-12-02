@@ -282,4 +282,5 @@ test {
     _ = @import("conformance_port.zig");
     _ = @import("conformance_registry.zig");
     _ = @import("conformance_readable.zig");
+    _ = @import("conformance_xdp.zig");
 }

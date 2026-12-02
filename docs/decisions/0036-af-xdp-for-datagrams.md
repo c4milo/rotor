@@ -315,7 +315,7 @@ decision 3 claims for every source. The arithmetic says nothing about latency.
 
 | record | how |
 |---|---|
-| 1, the module graph | Three new edges: `xdp` to `core`, `xdp` to `linux_shared`, and `rotor` to `xdp` |
+| 1, the module graph | Four new edges: `xdp` to `core`, `xdp` to `linux_shared`, `rotor` to `xdp`, and `conformance` to `xdp` (amendment of 2026-12-02) |
 | 2, the scope | A new row: AF_XDP for UDP over IPv4 and IPv6, on Linux |
 | 3, the speed sources | A source 8 when the rows are measured: the kernel's work on each datagram, removed. No claim before then |
 | 4, threading | One `Queue` for each loop, and frames never cross between loops |
@@ -362,6 +362,19 @@ socket of `sync.open_datagram` on each port, before `Device.init`, as for any da
 decision 15, and reads it with `receive_from`. `Device` holds no socket. The socket keeps the port
 from another process, and gets every datagram the program passes, as this record says.
 
+## Amendment, 2026-12-02: the conformance suite imports `xdp`
+
+Step 3 puts the scenarios of `xdp` in the conformance suite, as "In the gates" asks. A scenario
+drives a `Queue` through the loop of the backend under test, so the module `conformance` imports
+`xdp`. That is a fourth edge. The rulings name three edges, and this one rests on the ruling that
+accepted step 3. The kqueue suite imports `xdp` too, and each scenario skips at compile time off
+Linux, so that suite compiles none of the module's calls.
+
+The alternative was a test program outside the graph that imports the public module, as
+`tools/xdp_check.zig` does. It would test the backend the process chose, and not each backend
+through the suite's harness, and so the suite would not cover the two kinds on a real AF_XDP socket.
+If Camilo rules against the edge, the scenarios move to such a program.
+
 ## Build order
 
 Each step names the check that proves it, and is done when its check passes.
@@ -383,7 +396,18 @@ Each step names the check that proves it, and is done when its check passes.
    `would_block` after 32; a datagram of 3,000 bytes, cut into fragments, whole at the kernel's
    socket and not at the queue; and the port back at the kernel's socket after both `deinit`s.
 3. **The conformance suite of `xdp`**, over veth in copy mode, in a container with the
-   capabilities that "In the gates" names.
+   capabilities that "In the gates" names. **Built on 2026-12-02, in copy mode.**
+   `src/conformance/conformance_xdp.zig` holds seven scenarios. Each makes its own network with
+   `conformance_xdp_network.zig`: two network namespaces and a veth pair, made with rtnetlink and
+   the ethtool ioctl, and nothing from the container's image. Each suite runs them, and they skip
+   where the process may not make a namespace. `zig build test-linux` builds
+   `conformance-uring-xdp` and `conformance-epoll-xdp`, the two suites with the scenarios alone.
+   `tools/linux_test.sh` runs those two with `NET_ADMIN`, `BPF` and `SYS_ADMIN`, and there a
+   refused namespace fails the scenario. On 2026-12-02 both passed in Docker on Linux 6.18.44,
+   x86-64, the epoll one under Docker's default seccomp profile. Twelve mutations of `src/xdp/`
+   and of the two kinds' paths in the backends each failed a scenario. The zero-copy run is open:
+   it needs a named machine with a zero-copy driver and a peer over a wire, and the scenarios make
+   their own veth pair and take no device of the caller's.
 4. **The rows.** C31 on the named machines, then C27 to C30 on a named machine with a zero-copy
    driver. Only then may a speed claim be made.
 
