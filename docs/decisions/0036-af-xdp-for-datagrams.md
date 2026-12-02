@@ -352,6 +352,16 @@ decision 3 claims for every source. The arithmetic says nothing about latency.
    (recalled).** It changes how a loop waits, not how frames move. It can apply to either path, and
    it is a later record, after the rows exist.
 
+## Amendment, 2026-12-02: the caller opens the kernel's socket on each port
+
+The decision above has `Device` hold a kernel datagram socket on each port. Step 2 found that it
+cannot open one right: a socket of the io_uring backend blocks and one of the epoll backend does
+not, the backend is the process's choice, and the public module makes it (`rotor_loop_backend.zig`).
+The module `xdp` imports `core` and `linux_shared`, and not the public module. So the caller opens a
+socket of `sync.open_datagram` on each port, before `Device.init`, as for any datagram socket of
+decision 15, and reads it with `receive_from`. `Device` holds no socket. The socket keeps the port
+from another process, and gets every datagram the program passes, as this record says.
+
 ## Build order
 
 Each step names the check that proves it, and is done when its check passes.
@@ -363,7 +373,15 @@ Each step names the check that proves it, and is done when its check passes.
    `tools/xdp_probe.sh` then drives an AF_XDP socket through a `rotor.Loop` with both kinds, on
    io_uring and on epoll.
 2. **The module `xdp`.** The XDP program with a map of ports, `Device`, `Queue`, the headers and
-   the checksum, with their unit tests and the mutations each must catch.
+   the checksum, with their unit tests and the mutations each must catch. **Built on 2026-12-02.**
+   `src/xdp/` holds it, and `rotor.xdp` names it. The program also passes an IPv4 fragment to the
+   kernel: a later fragment carries no UDP header, and the probe's program read its payload as a
+   port. Beside the unit tests and 18 halt scenarios, `tools/xdp_check.sh` runs the module on veth
+   through `rotor.Loop`, with the public API alone, once on io_uring and once on epoll. Both runs
+   passed every check: a zero-copy bind refused with `Unsupported`; a datagram read with its
+   addresses, ports and payload; its reply sent with one `transmit`; a burst of 48 with
+   `would_block` after 32; a datagram of 3,000 bytes, cut into fragments, whole at the kernel's
+   socket and not at the queue; and the port back at the kernel's socket after both `deinit`s.
 3. **The conformance suite of `xdp`**, over veth in copy mode, in a container with the
    capabilities that "In the gates" names.
 4. **The rows.** C31 on the named machines, then C27 to C30 on a named machine with a zero-copy

@@ -135,6 +135,8 @@ pub fn build(b: *std.Build) void {
         // It skips off Linux like `conformance-uring`, so on a Mac this proves it compiles, and the
         // Linux gate is where it runs.
         .{ .name = "conformance-epoll", .module = graph.conformance_epoll },
+        // AF_XDP for datagrams (decision 36). Its pure parts run on every host.
+        .{ .name = "xdp", .module = graph.xdp },
     };
     for (unit_test_modules) |entry| {
         if (entry.darwin_only and !target.result.os.tag.isDarwin()) continue;

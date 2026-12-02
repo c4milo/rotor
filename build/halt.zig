@@ -61,6 +61,8 @@ pub fn add(
         .{ .name = "kqueue_scenarios", .backend = "kqueue", .darwin_only = true, .reactor = true },
         .{ .name = "epoll_scenarios", .backend = "epoll", .reactor = true },
         .{ .name = "rotor_scenarios", .backend = "rotor" },
+        // AF_XDP's module (decision 36): none of its scenarios needs a device.
+        .{ .name = "xdp_scenarios", .backend = "xdp" },
     };
     const darwin = target.result.os.tag.isDarwin();
     inline for (files) |file| {
@@ -102,6 +104,7 @@ fn module_named(graph: modules.Modules, name: []const u8) *std.Build.Module {
     if (std.mem.eql(u8, name, "kqueue")) return graph.kqueue;
     if (std.mem.eql(u8, name, "rotor")) return graph.rotor;
     if (std.mem.eql(u8, name, "reactor")) return graph.reactor;
+    if (std.mem.eql(u8, name, "xdp")) return graph.xdp;
     std.debug.assert(std.mem.eql(u8, name, "epoll"));
     return graph.epoll;
 }

@@ -24,6 +24,7 @@ const uring = @import("uring");
 const epoll = @import("epoll");
 const kqueue = @import("kqueue");
 const reactor = @import("reactor");
+const xdp_module = @import("xdp");
 const loop_module = @import("rotor_loop.zig");
 const reactor_calls = @import("rotor_reactor.zig");
 
@@ -65,6 +66,28 @@ pub const CallStation = reactor.CallStation;
 /// One kind of cross-core call over the host's reactor, and the caller's record of one call.
 pub const Service = Reactor(Loop).Service;
 pub const CallRecord = Reactor(Loop).CallRecord;
+
+/// AF_XDP for datagrams, on Linux alone (decision 36). A `Device` loads rotor's XDP program on a
+/// network device for a set of UDP ports, and each `Queue` is one AF_XDP socket on one of its
+/// receive queues, which one loop owns. A loop waits on a queue with `Operation.readable` and
+/// starts its TX ring with `Operation.transmit`. `read` and `write` turn a frame into a datagram
+/// and back. The caller opens a socket of `sync.open_datagram` on each port, which keeps the port
+/// and gets every datagram the program passes to the kernel.
+pub const xdp = if (linux) struct {
+    pub const Device = xdp_module.Device;
+    pub const Queue = xdp_module.Queue;
+    pub const Statistics = xdp_module.Statistics;
+    pub const Frame = xdp_module.Frame;
+    pub const Datagram = xdp_module.Datagram;
+    pub const Refusal = xdp_module.Refusal;
+    pub const Read = xdp_module.Read;
+    pub const read = xdp_module.read;
+    pub const Path = xdp_module.Path;
+    pub const write = xdp_module.write;
+    pub const payload_offset = xdp_module.payload_offset;
+    pub const payload_len_max = xdp_module.payload_len_max;
+    pub const constants = xdp_module.constants;
+} else @compileError("rotor.xdp runs on Linux alone: macOS has no AF_XDP (decision 36)");
 
 /// Every named limit (CLAUDE.md, non-negotiable 1): the core's and the reactor's.
 pub const constants = @import("rotor_constants.zig");

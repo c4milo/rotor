@@ -147,8 +147,8 @@ and its mutation is measured against the Linux gate.
 - A commit message is a Conventional Commit: `type(scope)!: description`, with the scope and the
   `!` optional. The type is one of `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `build`,
   `ci`, `chore`. Scopes track the module graph: `core`, `linux-shared` (the module `linux_shared`,
-  since a scope holds no underscore), `uring`, `kqueue`, `epoll`, `reactor`, `conformance`,
-  `adapter`, `bench`, `tools`. A scope outside that set is a warning.
+  since a scope holds no underscore), `uring`, `kqueue`, `epoll`, `reactor`, `xdp`,
+  `conformance`, `adapter`, `bench`, `tools`. A scope outside that set is a warning.
 - The description is imperative, starts with a lowercase letter, and ends without a period. The
   subject line stays at or under 72 columns.
 - Exactly one blank line separates the body from the subject. A body line stays at or under 100
@@ -206,11 +206,12 @@ was about to push.
   edge Camilo approved on 2026-09-23, and `kqueue` imports `core`; `reactor` imports `core` alone,
   and no backend imports `reactor` (decision 33, edges Camilo confirmed on 2026-11-10); the public
   module `rotor` imports `core`, `reactor` and every backend, because on Linux it falls back from
-  `uring` to `epoll` (decision 20) and its `Reactor(Loop)` holds the reactor's state; nothing
-  imports `bench`. There is no `adapter`: decision 22 built one and removed it on 2026-11-05.
+  `uring` to `epoll` (decision 20) and its `Reactor(Loop)` holds the reactor's state; `xdp`, AF_XDP
+  for datagrams, imports `core` and `linux_shared`, and the public module imports it for
+  `rotor.xdp` on Linux (decision 36, edges Camilo ruled on 2026-12-02); nothing imports `bench`. There is no `adapter`: decision 22 built one and removed it on 2026-11-05.
   `conformance` imports `core`, `reactor` and the backend under test, which the build hands it as
   its `backend` import, so one suite tests every backend, and the reactor over each (decision 10).
-  `core`, `linux_shared`, `uring`, `kqueue`, `epoll` and `reactor` exist today. `bench/` sits
+  `core`, `linux_shared`, `uring`, `kqueue`, `epoll`, `reactor` and `xdp` exist today. `bench/` sits
   outside `src/` and outside the graph; `build/bench.zig` wires it, and `build/bench_work.zig` gives
   `bench/work/work.zig` the `reactor` import for the reactor's rows.
 - Each module owns its `constants.zig`. A limit two modules share belongs in
@@ -327,6 +328,11 @@ was about to push.
 - Halt check: `zig build halt-check` — every scenario of `tools/halt/` must reach its violating
   statement and die by a signal, and the canary's scenarios must not. The Linux gate runs the
   `*_linux_scenarios.zig` files instead.
+- AF_XDP (decision 36): `bash tools/xdp_probe.sh` runs the probe that record rests on, and
+  `bash tools/xdp_check.sh` runs `rotor.xdp` on a veth pair through `rotor.Loop` with the public
+  API alone, once on io_uring and once on epoll. Each runs as root, needs iproute2 and ethtool,
+  and adds a device to the host, so no gate runs either. `zig build test` runs their unit tests,
+  and the halt check runs `tools/halt/xdp_scenarios.zig`.
 - Format: `zig build fmt`.
 - Guide: `zig build guide` — installs pepegrillo's performance method to
   `zig-out/docs/performance/` (`build/guide.zig`). It builds nothing, and

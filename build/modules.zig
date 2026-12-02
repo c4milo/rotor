@@ -15,7 +15,8 @@
 //! reaped batch, which only the shuffled conformance suites set (decision 10, amendment of
 //! 2026-11-06). `linux_shared` imports `core`. `uring` and `epoll` import `core` and
 //! `linux_shared`, and `kqueue` imports `core`. `reactor` imports `core`, and no backend imports
-//! `reactor` (decision 33). `conformance` imports `core`, `reactor` and one
+//! `reactor` (decision 33). `xdp` imports `core` and `linux_shared`, and the public module imports
+//! it, for `rotor.xdp` on Linux (decision 36). `conformance` imports `core`, `reactor` and one
 //! backend, which this file hands it as its `backend` import, so one suite tests every backend
 //! (decision 10). docs/decisions/0001-interface.md named an `adapter` module to follow version one;
 //! decision 22 built a std.Io adapter and removed it on 2026-11-05. `bench/` is outside `src/` and
@@ -49,6 +50,9 @@ pub const Modules = struct {
     /// The optional layer over a loop: records with callbacks, pollers, tasks, scheduling groups,
     /// cross-core calls and the shared loop (decision 33). It imports `core` alone.
     reactor: *std.Build.Module,
+    /// AF_XDP for datagrams on Linux: the XDP program, `Device`, `Queue` and the headers (decision
+    /// 36). It imports `core` and `linux_shared`. Its pure parts are tested on every host.
+    xdp: *std.Build.Module,
 };
 
 /// Which of decision 8's assertion classes a graph compiles, and whether it shuffles each reaped
@@ -113,6 +117,11 @@ pub fn add_with(
     conformance_kqueue.addImport("core", core);
     conformance_kqueue.addImport("reactor", reactor);
     conformance_kqueue.addImport("backend", kqueue);
+    // The two edges of decision 36, which Camilo ruled on 2026-12-02 with the third, `rotor` to
+    // `xdp`: `xdp` to `core` and `xdp` to `linux_shared`.
+    const xdp = create(b, "src/xdp/xdp.zig", target, optimize);
+    xdp.addImport("core", core);
+    xdp.addImport("linux_shared", linux_shared);
     // The public module sees both backends and chooses one by host. Nothing else imports both.
     const rotor = public(b, "rotor", "src/rotor/rotor.zig", target, optimize);
     rotor.addImport("core", core);
@@ -122,8 +131,10 @@ pub fn add_with(
     // open question 5, ruled by Camilo on 2026-09-22), so it needs both Linux backends.
     rotor.addImport("epoll", epoll);
     rotor.addImport("kqueue", kqueue);
+    rotor.addImport("xdp", xdp);
     return .{
         .reactor = reactor,
+        .xdp = xdp,
         .rotor = rotor,
         .core = core,
         .linux_shared = linux_shared,

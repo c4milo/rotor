@@ -79,6 +79,8 @@ pub fn add(b: *std.Build, optimize: std.builtin.OptimizeMode, shuffle_seed: u64)
         .{ .name = "linux-shared-libc", .module = linux_shared_libc(b, graph, target, optimize) },
         .{ .name = "uring", .module = graph.uring },
         .{ .name = "conformance-uring", .module = graph.conformance_uring },
+        // AF_XDP for datagrams (decision 36): its pure parts, which need no device.
+        .{ .name = "xdp", .module = graph.xdp },
         // The second Linux backend (decision 20), and the one suite against it. Both enter the
         // kernel, so they mean nothing until they run against one; `tools/linux_test.sh` runs them
         // **without** `seccomp=unconfined`, because a backend that needed that flag would be

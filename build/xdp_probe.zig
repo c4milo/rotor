@@ -7,6 +7,8 @@ const std = @import("std");
 
 const probe_source = "tools/xdp_probe.zig";
 const probe_name = "xdp_probe";
+const check_source = "tools/xdp_check.zig";
+const check_name = "xdp_check";
 
 /// Adds the `xdp-probe` step, and returns the step that runs the probe's unit tests, or null on a
 /// host that is not Linux. Like the other tools, the probe builds in Debug: it never ships. It
@@ -30,5 +32,20 @@ pub fn add(
     const probe = b.addExecutable(.{ .name = probe_name, .root_module = module });
     step.dependOn(&b.addInstallArtifact(probe, .{}).step);
     const tests = b.addTest(.{ .name = probe_name, .root_module = module });
+    add_check(b, target, rotor);
     return &b.addRunArtifact(tests).step;
+}
+
+/// Adds the `xdp-check` step: `tools/xdp_check.zig`, which runs `rotor.xdp` on a real device with
+/// rotor's public API alone (decision 36, step 2). `tools/xdp_check.sh` runs it as root.
+fn add_check(b: *std.Build, target: std.Build.ResolvedTarget, rotor: *std.Build.Module) void {
+    const step = b.step("xdp-check", "Build the check of rotor.xdp, decision 36, into zig-out/bin");
+    const module = b.createModule(.{
+        .root_source_file = b.path(check_source),
+        .target = target,
+        .optimize = .Debug,
+    });
+    module.addImport("rotor", rotor);
+    const check = b.addExecutable(.{ .name = check_name, .root_module = module });
+    step.dependOn(&b.addInstallArtifact(check, .{}).step);
 }

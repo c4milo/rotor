@@ -349,6 +349,41 @@ A multishot receive can end with a success. On io_uring the kernel can end it af
 and the last datagram is then the final event. Submit the receive again when an event without
 `more` carries bytes.
 
+### AF_XDP
+
+On Linux, `rotor.xdp` moves the datagrams of some UDP ports through an AF_XDP socket, past the
+kernel's UDP stack (decision 36). It needs root, or `CAP_BPF`, `CAP_NET_ADMIN` and `CAP_NET_RAW`,
+and it makes no speed claim until the rows of that record are measured.
+
+- Open a socket of `sync.open_datagram` on each port first. It keeps the port, and it gets every
+  datagram the XDP program passes to the kernel: a fragment, a frame with a VLAN tag, or a frame on
+  a receive queue with no `Queue`. Read it with `receive_from`, as above.
+- `Device.init(&.{ .ifindex, .ports, .attach })` loads rotor's XDP program on the device for those
+  ports. `.attach` is `.driver` or `.generic`, and nothing moves from one to the other by itself.
+- `Queue.init(memory, &device, &.{ .queue_id, .mode, .frames, .ring_entries })` opens one AF_XDP
+  socket on one receive queue, over `Queue.memory_bytes(&options)` bytes aligned to
+  `Queue.memory_alignment`. `.mode` is `.zero_copy` or `.copy`: a device with no zero-copy driver
+  answers `error.Unsupported`, and veth has none. A queue bound again soon after a close may answer
+  `error.QueueBusy` for a while. One loop owns each `Queue`.
+- Wait with `Operation.readable(user_data, queue.descriptor())`, which ends once a frame arrived.
+  `queue.receive(&frames)` hands them over, and `rotor.xdp.read(queue.bytes(frame))` gives the
+  datagram's `Received` and its payload, or the reason it refused the frame: no checksum on IPv6,
+  a checksum that does not hold, a fragment, or a length that does not fit.
+- Answer in the same frame: write the payload at the datagram's `payload_offset`, then
+  `rotor.xdp.write(queue.room(frame.address), &rotor.xdp.Path.reply_to(&datagram), len)` writes the
+  headers and both checksums. `queue.acquire` hands out empty frames for a datagram of your own,
+  with a `Path` that names the next hop's hardware address: rotor looks up no neighbour and no
+  route.
+- `queue.send(&frames)` puts frames on the TX ring, and `Operation.transmit(user_data,
+  queue.descriptor())` starts the kernel on it. In copy mode the kernel sends at most 32 frames for
+  each `transmit`, which then ends with `would_block`: submit another. `queue.reclaim()` takes the
+  sent frames back, `queue.release` gives back received frames you do not send, and
+  `queue.refill(count)` hands empty frames to the kernel for the frames to come.
+- End each `Queue` before its `Device`. A process that ends leaves no program on the device.
+
+A sender on the same host can leave the UDP checksum partial, because a veth device offers checksum
+offload, and `read` refuses such a frame. `tools/xdp_check.sh` turns the offload off at the peer.
+
 ### Files
 
 io_uring performs `read`, `write`, `fdatasync` and `fsync` without a thread. kqueue and epoll report
