@@ -1,0 +1,28 @@
+//! `zig build xdp-probe`: builds tools/xdp_probe.zig, the AF_XDP probe of decision 36, for this
+//! host and installs it as zig-out/bin/xdp_probe. tools/xdp_probe.sh runs it as root over a veth
+//! pair. `zig build test` runs only the probe's unit tests, and only on a Linux host: the probe
+//! itself needs root and adds a device to the host, so no gate runs it. build.zig stays short
+//! (CLAUDE.md, Layout), so the wiring is in this file.
+const std = @import("std");
+
+const probe_source = "tools/xdp_probe.zig";
+const probe_name = "xdp_probe";
+
+/// Adds the `xdp-probe` step, and returns the step that runs the probe's unit tests, or null on a
+/// host that is not Linux. Like the other tools, the probe builds in Debug: it never ships.
+pub fn add(b: *std.Build, target: std.Build.ResolvedTarget) ?*std.Build.Step {
+    const step = b.step("xdp-probe", "Build the AF_XDP probe of decision 36 into zig-out/bin");
+    if (target.result.os.tag != .linux) {
+        step.dependOn(&b.addFail("xdp_probe runs on Linux alone").step);
+        return null;
+    }
+    const module = b.createModule(.{
+        .root_source_file = b.path(probe_source),
+        .target = target,
+        .optimize = .Debug,
+    });
+    const probe = b.addExecutable(.{ .name = probe_name, .root_module = module });
+    step.dependOn(&b.addInstallArtifact(probe, .{}).step);
+    const tests = b.addTest(.{ .name = probe_name, .root_module = module });
+    return &b.addRunArtifact(tests).step;
+}
