@@ -577,3 +577,5 @@ The scenario is "datagram sockets share a port only when each asks for reuse_por
 `linux_shared_sync_socket_test.zig` and `kqueue_sync_socket_test.zig`. Mutations, 2, each CAUGHT
 against `zig build test-linux-shared`: the option never set, and the option set whatever the
 caller asks. The kqueue copy runs on macOS alone, and this change was not run there.
+
+Released in v0.12.0 on 2026-12-02.

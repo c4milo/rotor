@@ -498,3 +498,5 @@ that `uring` is the module's name.
   compares with `"io_uring"`.
 - **Older records name the tag `.uring`.** Decisions 23 and 35 and the text above this section
   keep the name they had when they were written. Read `.uring` there as `.io_uring`.
+
+Released in v0.12.0 on 2026-12-02.

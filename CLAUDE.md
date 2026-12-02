@@ -483,6 +483,10 @@ holds records, pollers, tasks, scheduling groups, cross-core calls and `SharedLo
 port's 8 names (`examples/twin.zig`). The work gate's `call` row rose by 16 to 63 instructions on
 arm64, which Camilo accepted that day. Each other reactor row counts at or below v0.10.0.
 
+**v0.12.0 was released on 2026-12-02.** It names the io_uring backend `.io_uring` in
+`rotor.Backend`, in place of `.uring` (decision 20, amendment of 2026-12-01), and lets a datagram
+socket share its port with `DatagramOptions.reuse_port` (decision 15, amendment of 2026-11-25).
+
 Decision 18's caller-supplied offload is built, on Camilo's ruling of 2026-09-21 that brought it
 ahead of measurement. On kqueue a loop's `file_policy` is `refuse` by default, so **a file operation
 there now needs a policy named at init**: a caller that wants the old inline behaviour asks for

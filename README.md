@@ -22,7 +22,7 @@ Linux, kqueue on macOS, and epoll on Linux where io_uring is not available.
 | Safety | Assertions stay on in release builds. Misuse stops the program at a named check. A library that tries to tick a reactor it shares fails to compile. |
 | Stalls | Each loop counts the turns that held it too long, and a reactor names the callback. A thread of the program can see a callback that never returns. |
 | Dependencies | None. Zig 0.16.0 and its standard library. |
-| Version | 0.11.0 |
+| Version | 0.12.0 |
 | License | Apache-2.0 |
 
 ## Why rotor
@@ -52,10 +52,16 @@ Linux, kqueue on macOS, and epoll on Linux where io_uring is not available.
 
 ## Status
 
-rotor is at version 0.11.0. Everything planned for version one is built: TCP, UDP with ECN on
+rotor is at version 0.12.0. Everything planned for version one is built: TCP, UDP with ECN on
 both kernels and segmentation offload on Linux, files, timers, deadlines and cancellation, and
 messages between loops, in one process or several. One conformance suite, written against the
 public API, passes on all three backends, and CI runs it on every push.
+
+Version 0.12.0 names the io_uring backend `.io_uring` in `rotor.Backend`, in place of `.uring`
+([design record 20](docs/decisions/0020-an-epoll-backend.md)). A program that requires the backend,
+or compares with it, names `.io_uring` when it moves. Version 0.12.0 also lets a datagram socket
+share its port, with `DatagramOptions.reuse_port`
+([design record 15](docs/decisions/0015-datagrams.md)).
 
 Version 0.11.0 splits rotor into a core and an optional reactor
 ([design record 33](docs/decisions/0033-a-core-and-an-optional-layer.md)). The core is the loop and
@@ -87,7 +93,7 @@ pieces makes a `rotor.Reactor(rotor.Loop)` in place of a `rotor.Loop` when it mo
 Add rotor to a project:
 
 ```bash
-zig fetch --save git+https://github.com/c4milo/rotor#v0.11.0
+zig fetch --save git+https://github.com/c4milo/rotor#v0.12.0
 ```
 
 In `build.zig`:
