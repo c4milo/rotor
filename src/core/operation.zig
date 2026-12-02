@@ -105,6 +105,9 @@ pub const Operation = struct {
         send_to,
         /// Appended last, so that every tag before it keeps its value.
         fsync,
+        /// Appended after `fsync`, as it was, with `transmit` (decision 36).
+        readable,
+        transmit,
     };
 
     pub const Kind = union(Tag) {
@@ -123,6 +126,8 @@ pub const Operation = struct {
         receive_from: ReceiveFrom,
         send_to: SendTo,
         fsync: Fsync,
+        readable: Readable,
+        transmit: Transmit,
     };
 
     /// Result: the accepted socket. With `multishot`, one event flagged `more` per connection
@@ -217,6 +222,24 @@ pub const Operation = struct {
         to: *const datagram.Outbound,
     };
 
+    /// Result: 0, once `descriptor` is readable, and at once when it already is. An error or a
+    /// hang-up that a read would report counts as readable. One event, which is the final one: a
+    /// caller that wants the next readiness submits another (decision 36, amendment of 2026-12-02).
+    ///
+    /// The descriptor is one that every backend can wait on: a socket, a pipe, an eventfd or an
+    /// AF_XDP socket. epoll refuses a regular file, and io_uring reports one readable at once.
+    pub const Readable = struct { descriptor: Descriptor };
+
+    /// A send of no bytes, which never waits (decision 36). On an AF_XDP socket it starts the
+    /// kernel on the socket's TX ring. Result: 0 when the kernel took every frame the ring held, or
+    /// `would_block` when it took some and stopped, which copy mode does after 32 frames: the rest
+    /// stay on the ring, and the caller submits another `transmit`. Unlike every other operation,
+    /// EAGAIN reaches the caller, because the ring the frames wait on is the caller's.
+    ///
+    /// On a stream socket it sends nothing, and on a datagram socket it sends an empty datagram.
+    /// The kqueue backend refuses it with `unsupported`: macOS has no AF_XDP.
+    pub const Transmit = struct { socket: Descriptor };
+
     /// Bytes the kernel writes. `registered` names the registered buffer that contains `bytes`.
     pub const Buffer = struct { bytes: []u8, registered: ?u16 = null };
 
@@ -278,6 +301,12 @@ pub const Operation = struct {
     pub fn send_to(user_data: u64, socket: Descriptor, bytes: []const u8, to: *const datagram.Outbound) Operation {
         return .{ .user_data = user_data, .kind = .{ .send_to = .{ .socket = socket, .buffer = .{ .bytes = bytes }, .to = to } } };
     }
+    pub fn readable(user_data: u64, descriptor_waited: Descriptor) Operation {
+        return .{ .user_data = user_data, .kind = .{ .readable = .{ .descriptor = descriptor_waited } } };
+    }
+    pub fn transmit(user_data: u64, socket: Descriptor) Operation {
+        return .{ .user_data = user_data, .kind = .{ .transmit = .{ .socket = socket } } };
+    }
 
     pub fn tag(operation: *const Operation) Tag {
         return std.meta.activeTag(operation.kind);
@@ -298,6 +327,8 @@ pub const Operation = struct {
             .fsync => |kind| kind.file,
             .receive_from => |kind| kind.socket,
             .send_to => |kind| kind.socket,
+            .readable => |kind| kind.descriptor,
+            .transmit => |kind| kind.socket,
             .timer, .post, .nop => null,
         };
     }
@@ -346,6 +377,8 @@ pub const Operation = struct {
             },
             .receive_from => |kind| assert_receive_from(kind),
             .send_to => |kind| assert_send_to(kind),
+            .readable => |kind| assert(kind.descriptor >= 0),
+            .transmit => |kind| assert(kind.socket >= 0),
         }
     }
 

@@ -65,6 +65,8 @@ pub const opcodes_required = [_]linux.IORING_OP{
     .NOP,
     .TIMEOUT,
     .TIMEOUT_REMOVE,
+    // `readable`'s wait (decision 36). The group's wake submitted it before, through std's helper.
+    .POLL_ADD,
 };
 
 /// Sets the opcode of `sqe`. The backend sets every opcode it submits here, so an opcode that

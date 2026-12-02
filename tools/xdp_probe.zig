@@ -18,6 +18,10 @@
 //!   5. Does an io_uring send of no bytes start the kernel on the TX ring, and does a reply made
 //!      from the received frame reach the peer? How many frames does one such send move?
 //!   6. Does closing the link detach the program, so the kernel's socket gets its port back?
+//!   7. Does rotor's own loop drive the socket with the two kinds of decision 36: `readable` until
+//!      a frame arrives, and `transmit` for the reply and for a burst? The command line names the
+//!      loop's backend, and the script runs the probe once for each. Question 7 runs before the
+//!      link closes.
 //!
 //! Exit status: 0 when every required answer is yes. 1 when one is not, after a last line that
 //! names the first of them. 2 for a wrong command line.
@@ -29,6 +33,7 @@ const builtin = @import("builtin");
 const program = @import("xdp_probe_program.zig");
 const socket = @import("xdp_probe_socket.zig");
 const exchange = @import("xdp_probe_exchange.zig");
+const rotor = @import("rotor");
 
 const linux = std.os.linux;
 const assert = std.debug.assert;
@@ -102,20 +107,23 @@ pub const Report = struct {
     }
 };
 
-/// What the command line names: the device, the peer's namespace and the two addresses.
+/// What the command line names: the device, the peer's namespace, the two addresses and the
+/// backend of rotor's loop.
 pub const Setup = struct {
     ifindex: u32,
     namespace: [*:0]const u8,
     local_address: u32,
     peer_address: u32,
+    backend: rotor.Backend,
 
     fn parse(arguments: []const [:0]const u8) !Setup {
-        if (arguments.len != 5) return error.Usage;
+        if (arguments.len != 6) return error.Usage;
         return .{
             .ifindex = try std.fmt.parseInt(u32, arguments[1], 10),
             .namespace = arguments[2].ptr,
             .local_address = try exchange.parse_address(arguments[3]),
             .peer_address = try exchange.parse_address(arguments[4]),
+            .backend = std.meta.stringToEnum(rotor.Backend, arguments[5]) orelse return error.Usage,
         };
     }
 };
@@ -133,13 +141,15 @@ pub fn main(init: std.process.Init) !void {
 
     const arguments = try init.minimal.args.toSlice(init.arena.allocator());
     const setup = Setup.parse(arguments) catch {
-        try report.line("usage: xdp_probe IFINDEX NAMESPACE LOCAL-ADDRESS PEER-ADDRESS", .{});
+        try report.line("usage: xdp_probe IFINDEX NAMESPACE LOCAL PEER io_uring|epoll", .{});
         std.process.exit(exit_usage);
     };
     var names: linux.utsname = undefined;
     assert(linux.errno(linux.uname(&names)) == .SUCCESS);
     const release = std.mem.sliceTo(&names.release, 0);
     try report.line("kernel {s} {s}", .{ release, std.mem.sliceTo(&names.machine, 0) });
+    // Before anything else asks, so the loop of question 7 runs the backend the script named.
+    try rotor.require_backend(setup.backend);
 
     try run(&report, setup);
 

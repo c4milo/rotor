@@ -178,6 +178,8 @@ pub const Slot = extern struct {
                 slot.offset = @intFromPtr(send.to);
             },
             .nop => slot.descriptor = 0,
+            .readable => |readable| slot.descriptor = readable.descriptor,
+            .transmit => |transmit| slot.descriptor = transmit.socket,
             .post => |post| {
                 slot.descriptor = post.target;
                 slot.buffer = post.message.payload;

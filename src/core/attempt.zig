@@ -10,6 +10,7 @@ const event = @import("event.zig");
 const offload = @import("offload.zig");
 const operation = @import("operation.zig");
 const waiters = @import("waiters.zig");
+const Slot = @import("slot.zig").Slot;
 
 const Filter = waiters.Filter;
 
@@ -50,10 +51,21 @@ pub const Attempt = struct {
 /// The direction an operation of this kind waits on when it cannot complete at once.
 pub fn filter_of(tag: operation.Operation.Tag) Filter {
     return switch (tag) {
-        .accept, .receive, .receive_from => .read,
+        .accept, .receive, .receive_from, .readable => .read,
         .connect, .send, .send_to => .write,
         else => unreachable,
     };
+}
+
+/// A `readable` makes no system call (decision 36). Its first attempt, at the flush, waits for read
+/// readiness. Any later attempt is the reap's, which tries a waiter only when the kernel reported its
+/// descriptor ready, so it is done. `Slot.retries` tells the two apart, as a connect's does.
+pub fn readable(slot: *Slot) Attempt {
+    assert(slot.tag == .readable);
+    assert(slot.retries <= 1);
+    if (slot.retries != 0) return Attempt.done(0);
+    slot.retries = 1;
+    return .{ .outcome = .wait_read };
 }
 
 /// What a successful attempt took from what the kernel reported ready: one connection for an
@@ -100,6 +112,7 @@ test "an operation waits on the direction its call would block in" {
     try testing.expectEqual(Filter.read, filter_of(.accept));
     try testing.expectEqual(Filter.read, filter_of(.receive));
     try testing.expectEqual(Filter.read, filter_of(.receive_from));
+    try testing.expectEqual(Filter.read, filter_of(.readable));
     try testing.expectEqual(Filter.write, filter_of(.connect));
     try testing.expectEqual(Filter.write, filter_of(.send));
     try testing.expectEqual(Filter.write, filter_of(.send_to));
@@ -107,6 +120,17 @@ test "an operation waits on the direction its call would block in" {
     const write_wait: Attempt = .{ .outcome = .wait_write };
     try testing.expectEqual(Filter.read, read_wait.filter());
     try testing.expectEqual(Filter.write, write_wait.filter());
+}
+
+test "a readable waits at its first attempt and is done, with 0, at the next" {
+    var slot = std.mem.zeroes(Slot);
+    slot.tag = .readable;
+    const first = readable(&slot);
+    try testing.expectEqual(Attempt.Outcome.wait_read, first.outcome);
+    try testing.expectEqual(Filter.read, first.filter());
+    const second = readable(&slot);
+    try testing.expectEqual(Attempt.Outcome.done, second.outcome);
+    try testing.expectEqual(@as(i32, 0), second.result);
 }
 
 test "an accept uses one connection, a transfer its bytes, and a failure or a connect nothing" {

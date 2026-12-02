@@ -129,6 +129,14 @@ two IP addresses and the two ports. A server's reply needs no neighbour table an
 way, because the request names the peer at every layer. After answer 7, the probe also computes
 the UDP checksum of each reply again, and the peer then read every reply.
 
+Step 1 added question 7: rotor's own loop drives the socket with `readable` and `transmit`, once
+on io_uring and once on epoll. Both answered yes on 2026-12-02. A `readable` ended once the RX ring
+held a frame. One `transmit` sent the reply, and with 48 frames on the ring the first `transmit`
+ended with `would_block` and the second sent the rest. The second run first answered `EBUSY` at
+its bind: the kernel frees a closed AF_XDP socket's hold on its queue some time after the close,
+and the run bound the same queue at once. So the script now makes a new veth pair for each run, and
+step 2's `Queue` must expect a bind that is refused for a while after a close.
+
 Thirteen mutations of the probe were made, and each one failed its check: eight failed the probe's
 unit tests and five failed a run of the probe on the kernel. The commit that adds the probe lists
 them.

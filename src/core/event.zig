@@ -22,7 +22,9 @@ pub const Code = enum(u8) {
     canceled = 1,
     /// The operation's own deadline passed and nothing was transferred (decision 5, rule 4).
     timeout,
-    /// The kernel refused transiently more than `transfer_retries_max` times.
+    /// The kernel refused transiently more than `transfer_retries_max` times. For a `transmit`,
+    /// the kernel stopped before the TX ring was empty, and the rest of its frames wait there
+    /// (decision 36).
     would_block,
     /// ENOMEM or ENOBUFS: the kernel had no memory for the operation.
     system_resources,

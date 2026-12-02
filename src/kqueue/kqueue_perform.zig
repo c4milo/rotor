@@ -42,6 +42,9 @@ pub fn attempt(loop: *Loop, slot: *Slot) Attempt {
         .nop => Attempt.done(0),
         .receive_from => attempt_receive_from(loop, slot),
         .send_to => attempt_send_to(slot),
+        .readable => core.attempt.readable(slot),
+        // macOS has no AF_XDP, which is all a send of no bytes is for (decision 36).
+        .transmit => Attempt.done(core.event.result_of(.unsupported)),
         .close, .timer, .post => unreachable,
     };
 }

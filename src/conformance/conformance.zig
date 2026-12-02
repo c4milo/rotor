@@ -281,4 +281,5 @@ test {
     _ = @import("conformance_wait_until.zig");
     _ = @import("conformance_port.zig");
     _ = @import("conformance_registry.zig");
+    _ = @import("conformance_readable.zig");
 }

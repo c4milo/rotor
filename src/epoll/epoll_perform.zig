@@ -20,6 +20,7 @@ const core = @import("core");
 const constants = @import("constants.zig");
 const file_call = @import("epoll_file_call.zig");
 const address_module = @import("linux_shared").address;
+const transmit = @import("linux_shared").transmit;
 const datagram = @import("epoll_datagram.zig");
 const socket_calls = @import("epoll_sync_socket.zig");
 const epoll = @import("epoll.zig");
@@ -47,8 +48,26 @@ pub fn attempt(loop: *Loop, slot: *Slot) Attempt {
         .nop => Attempt.done(0),
         .receive_from => attempt_receive_from(loop, slot),
         .send_to => attempt_send_to(slot),
+        .readable => core.attempt.readable(slot),
+        .transmit => attempt_transmit(slot),
         .close, .timer, .post => unreachable,
     };
+}
+
+/// A send of no bytes, which never waits (decision 36). EAGAIN says that the kernel stopped before
+/// the TX ring was empty, and it is the operation's result, as io_uring's reap makes it.
+fn attempt_transmit(slot: *const Slot) Attempt {
+    var retry: u32 = 0;
+    while (retry <= core.constants.interrupt_retries_max) : (retry += 1) {
+        const rc = linux.sendto(slot.descriptor, &transmit.byte, 0, transmit.flags, null, 0);
+        switch (answer_of(rc)) {
+            .retry => continue,
+            .would_block => return Attempt.done(core.event.result_of(.would_block)),
+            .errno => |errno| return Attempt.failed(errno),
+            .value => return Attempt.done(0),
+        }
+    }
+    return Attempt.interrupted;
 }
 
 /// What one socket call answered, with EINTR folded into `retry` and EAGAIN into `would_block`.

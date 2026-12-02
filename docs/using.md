@@ -154,9 +154,9 @@ const count = try loop.tick(&events, rotor.constants.ns_per_ms);
 
 `Operation` has one constructor per kind (`accept`, `connect`, `receive`, `receive_group`, `send`,
 `shutdown`, `close`, `read`, `write`, `fdatasync`, `fsync`, `timer`, `post`, `receive_from`,
-`send_to`), each building the common shape in one call. Set `timeout_ns` or `descriptor_registered`
-on the result when either is wanted, and write the struct out for a receive into a registered
-buffer.
+`send_to`, `readable`, `transmit`), each building the common shape in one call. Set `timeout_ns` or
+`descriptor_registered` on the result when either is wanted, and write the struct out for a receive
+into a registered buffer.
 
 - `submit` takes a batch of operations, at most `constants.batch_max` (4,096), and returns how
   many it took. It takes fewer when the table has no room for the rest; the caller submits those
@@ -234,6 +234,8 @@ Every `Operation` has `user_data`, an optional `timeout_ns`, `descriptor_registe
 | `nop` | nothing | 0 |
 | `receive_from` | a socket and a datagram group | bytes, one event per datagram, until cancelled |
 | `send_to` | a socket, a buffer and an `*const Outbound` | every byte of the buffer, or none |
+| `readable` | a socket, a pipe, an eventfd or an AF_XDP socket | 0 once it is readable, at once when it already is; one event |
+| `transmit` | a socket, most often an AF_XDP socket, whose TX ring it starts | 0, or `would_block` when the kernel stopped before the ring was empty; refused on macOS |
 
 Descriptors come from `rotor.sync`, which makes the calls a loop does not: `open_socket`,
 `listen(&address, .{ .backlog, .reuse_port })`, `open_datagram(family, bind_to, .{})`,

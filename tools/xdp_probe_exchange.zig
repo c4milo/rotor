@@ -10,6 +10,7 @@ const probe = @import("xdp_probe.zig");
 const socket = @import("xdp_probe_socket.zig");
 const frame = @import("xdp_probe_frame.zig");
 const peer = @import("xdp_probe_peer.zig");
+const loop_part = @import("xdp_probe_loop.zig");
 
 const linux = std.os.linux;
 const IoUring = linux.IoUring;
@@ -106,6 +107,7 @@ pub fn run(
     const reply_frame = try check_reply(report, &ring, xsk, ends, received, &template);
     try check_burst(report, &ring, xsk, ends, reply_frame);
     try report_statistics(report, xsk);
+    try loop_part.run(report, .{ .peer = ends.peer, .local_address = local }, xsk);
     try check_detach(report, link, ends, xsk);
 }
 

@@ -190,7 +190,7 @@ pub fn build(b: *std.Build) void {
 
     linux.add(b, optimize, shuffle_seed);
     // The AF_XDP probe of decision 36: its unit tests run here, and the probe runs by hand as root.
-    if (xdp_probe.add(b, target)) |probe_tests| test_step.dependOn(probe_tests);
+    if (xdp_probe.add(b, target, graph.rotor)) |probe_tests| test_step.dependOn(probe_tests);
     // The race gate's compile, and not its install: it is the only step that builds the kqueue
     // module for Linux, and a Darwin-only symbol reached CI once because nothing else did.
     // Compiling it needs no Docker and costs about three seconds.

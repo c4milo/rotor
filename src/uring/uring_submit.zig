@@ -17,6 +17,7 @@ const group_wake = @import("uring_group.zig");
 const group = @import("linux_shared").group;
 const datagram = @import("uring_datagram.zig");
 const shared_datagram = @import("linux_shared").datagram;
+const transmit = @import("linux_shared").transmit;
 
 const Loop = uring.Loop;
 const Handle = core.Handle;
@@ -157,6 +158,18 @@ pub fn prepare(sqe: *linux.io_uring_sqe, slot: *const Slot, user_data: u64, extr
             const out = slot.outbound();
             // `assert_send_to` bounds what a caller may ask for, so the control block fits.
             assert(datagram.prepare_send(sqe, extra.message.?, slot, out));
+        },
+        .readable => {
+            // Single-shot: `len` holds no IORING_POLL_ADD_MULTI (decision 36, amendment of
+            // 2026-12-02). The mask sits where `rw_flags` does, in little-endian order.
+            ring_module.set_opcode(sqe, .POLL_ADD);
+            sqe.rw_flags = std.mem.nativeToLittle(u32, linux.POLL.IN);
+        },
+        .transmit => {
+            ring_module.set_opcode(sqe, .SEND);
+            sqe.addr = @intFromPtr(&transmit.byte);
+            sqe.len = 0;
+            sqe.rw_flags = transmit.flags;
         },
         .timer, .post => unreachable,
     }

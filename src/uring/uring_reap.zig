@@ -81,8 +81,13 @@ pub fn complete(loop: *Loop, cqe: *const linux.io_uring_cqe) ?Event {
         .user_data = slot.user_data,
         // A datagram's completion counts the prefix in front of it too, so the result the caller
         // sees is the count less a constant the group fixed (decision 15). The probe measured
-        // that `cqe.res` less the prefix is exactly the payload length.
-        .result = if (slot.tag == .receive_from) cqe.res - loop.datagram_prefix else cqe.res,
+        // that `cqe.res` less the prefix is exactly the payload length. A `readable`'s holds the
+        // poll bits, which no other backend reads, so its result is 0 (decision 36).
+        .result = switch (slot.tag) {
+            .receive_from => cqe.res - loop.datagram_prefix,
+            .readable => 0,
+            else => cqe.res,
+        },
         .flags = @bitCast(cqe.flags & flags_passed),
     };
     event.flags.dispatched = slot.flags.dispatched;
@@ -163,9 +168,12 @@ fn note_close(loop: *Loop, slot: *const Slot) void {
 }
 
 /// EAGAIN and EINTR transferred nothing, so the operation goes back on the pending list, unless
-/// it ran out of retries or a cancel is waiting for it.
+/// it ran out of retries, a cancel is waiting for it, or it is a `transmit`.
 fn should_retry(slot: *const Slot, errno: linux.E) bool {
     if (!errno_module.is_retryable(errno)) return false;
+    // The frames a `transmit` leaves wait on the caller's ring, so its EAGAIN is the caller's to
+    // see as `would_block` (decision 36, ruling 5).
+    if (slot.tag == .transmit) return false;
     if (slot.flags.cancel_requested) return false;
     return slot.retries < core.constants.transfer_retries_max;
 }

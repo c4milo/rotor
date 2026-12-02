@@ -28,15 +28,27 @@ if [ "$(id -u)" -ne 0 ]; then
   exit 1
 fi
 
+make_pair() {
+  ip netns add "$namespace"
+  ip link add "$near" type veth peer name "$far" netns "$namespace"
+  ip addr add "$near_address/$prefix_bits" dev "$near"
+  ip link set "$near" up
+  ip -n "$namespace" addr add "$far_address/$prefix_bits" dev "$far"
+  ip -n "$namespace" link set "$far" up
+  ip -n "$namespace" link set lo up
+}
+
 zig build xdp-probe
-remove
 trap remove EXIT
-ip netns add "$namespace"
-ip link add "$near" type veth peer name "$far" netns "$namespace"
-ip addr add "$near_address/$prefix_bits" dev "$near"
-ip link set "$near" up
-ip -n "$namespace" addr add "$far_address/$prefix_bits" dev "$far"
-ip -n "$namespace" link set "$far" up
-ip -n "$namespace" link set lo up
-ifindex=$(cat "/sys/class/net/$near/ifindex")
-zig-out/bin/xdp_probe "$ifindex" "/var/run/netns/$namespace" "$near_address" "$far_address"
+# A process chooses its backend once, so the probe runs once for each Linux backend of rotor's loop.
+# Each run gets a new pair: the kernel frees a closed AF_XDP socket's hold on its queue later than
+# the close, and a bind to the same queue at once answered EBUSY on 2026-12-02.
+status=0
+for backend in io_uring epoll; do
+  remove
+  make_pair
+  ifindex=$(cat "/sys/class/net/$near/ifindex")
+  zig-out/bin/xdp_probe "$ifindex" "/var/run/netns/$namespace" "$near_address" "$far_address" \
+    "$backend" || status=$?
+done
+exit "$status"

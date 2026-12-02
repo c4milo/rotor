@@ -15,6 +15,7 @@ const reserved = @import("core_scenarios_reserved.zig");
 const tick_error = @import("core_scenarios_tick_error.zig");
 const offload = @import("core_scenarios_offload.zig");
 const share = @import("core_scenarios_share.zig");
+const readable = @import("core_scenarios_readable.zig");
 
 const Slot = core.Slot;
 const SlotTable = core.slot_table.SlotTable;
@@ -492,7 +493,7 @@ const scenarios = [_]scenario.Scenario{
     },
 } ++ finish.scenarios ++ spin.scenarios ++ registry.scenarios ++ file_call.scenarios ++
     post.scenarios ++ heartbeat_scenarios.scenarios ++ reserved.scenarios ++ tick_error.scenarios ++
-    offload.scenarios ++ share.scenarios;
+    offload.scenarios ++ share.scenarios ++ readable.scenarios;
 
 pub fn main(init: std.process.Init) !void {
     return scenario.main(init, &scenarios);
