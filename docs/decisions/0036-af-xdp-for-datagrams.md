@@ -1,9 +1,43 @@
 # 36. AF_XDP for datagrams
 
-Status: **proposed** on 2026-12-02. Nothing in the library is built. Camilo asked for rotor to use
-AF_XDP for speed. This record says where AF_XDP fits, what it costs, and what a probe found on a
-real kernel. Each open question has a proposed answer. Nothing is built before Camilo accepts this
-record.
+Status: **accepted** on 2026-12-02, by Camilo, who asked for rotor to use AF_XDP for speed. He
+answered each of the seven open questions with the proposed answer, and asked for step 1 of the
+build order to be built. This record says where AF_XDP fits, what it costs, and what a probe found
+on a real kernel.
+
+## Rulings, 2026-12-02
+
+Camilo ruled each open question as this record proposed it:
+
+1. AF_XDP lives in rotor, as the module `xdp`, which a program names as `rotor.xdp`.
+2. rotor reads and writes UDP over IPv4 and IPv6, and does no neighbour or route lookup.
+3. The caller names zero-copy or copy, and a device that refuses zero-copy is an error.
+4. rotor checks every received UDP checksum, and a caller cannot turn the check off.
+5. `transmit` sends with `MSG_DONTWAIT`, and answers `would_block` when the kernel stopped.
+6. `readable` and `transmit` are kinds of `Operation`, so each goes through the loop.
+7. rotor attaches one XDP program to a device, and refuses a second.
+
+He also accepted the scope change of decision 2, the module and its three edges, the two kinds,
+the files the module adds to decision 7's list, and the capabilities of the conformance container.
+
+## Amendment, 2026-12-02: `readable` is single-shot, and its result is 0
+
+The sketch below gave `readable` a `multishot` field and the kernel's poll bits as its result. The
+work on step 1 found that the backends cannot agree on either:
+
+- A multishot io_uring poll reports each wakeup of the descriptor. epoll's registrations are level
+  triggered, and the reap tries each waiter at every report (`epoll_reap.zig`), so a multishot
+  `readable` there would end every wait while the descriptor stays readable. kqueue arms its
+  filters with `EV_ONESHOT`. Decision 10 runs one suite on every backend, and the three would
+  disagree.
+- The readiness backends learn that a descriptor is ready from the report, not from its bits, and
+  a backend would need a `poll` call to read them.
+
+So `readable` ends with one event, once the descriptor is readable, and at once when it already is,
+on every backend. Its result is 0, and an error or a hang-up that a read would report counts as
+readable. A caller that wants the next readiness submits `readable` again, which costs a
+submission entry (C8) for each round. A multishot form would need an edge-triggered registration in
+both readiness backends, and is a later amendment if a measurement asks for it.
 
 A probe ran before this record was written: `tools/xdp_probe.zig`, which `tools/xdp_probe.sh` runs
 as root over a veth pair. "What the probe found" gives its answers. They are answers about how the
@@ -158,9 +192,8 @@ operation waits for a descriptor to be readable, and `assert_transfer` halts on 
 bytes.
 
 ```zig
-/// Result: the poll bits the kernel reported. With `multishot`, one event flagged `more` each time
-/// the descriptor becomes readable, until the operation is cancelled or fails.
-pub const Readable = struct { descriptor: Descriptor, multishot: bool = false };
+/// Result: 0, once the descriptor is readable. Single-shot: see the amendment of 2026-12-02.
+pub const Readable = struct { descriptor: Descriptor };
 
 /// Result: 0 when the kernel took every frame the TX ring held, or `would_block` when it took
 /// some and stopped. A send of no bytes, with `MSG_DONTWAIT`, on an AF_XDP socket.
@@ -278,7 +311,7 @@ decision 3 claims for every source. The arithmetic says nothing about latency.
 | 2, the scope | A new row: AF_XDP for UDP over IPv4 and IPv6, on Linux |
 | 3, the speed sources | A source 8 when the rows are measured: the kernel's work on each datagram, removed. No claim before then |
 | 4, threading | One `Queue` for each loop, and frames never cross between loops |
-| 5, cancellation | `readable` with `multishot` ends with one final event, as a multishot receive does |
+| 5, cancellation | `readable` ends with one event, which is its final one |
 | 7, hot-path ugliness | The ring files join the list of named files |
 | 10, no simulator | The kernel is the test, over veth. A twin handles the two new kinds |
 | 13, when a loop sleeps | A loop with a `Queue` sleeps in its usual wait, and `readable` wakes it |
@@ -311,6 +344,23 @@ decision 3 claims for every source. The arithmetic says nothing about latency.
    (recalled).** It changes how a loop waits, not how frames move. It can apply to either path, and
    it is a later record, after the rows exist.
 
+## Build order
+
+Each step names the check that proves it, and is done when its check passes.
+
+1. **The two kinds.** `readable` and `transmit` in `core` and in each backend. Proved by
+   conformance scenarios on every backend: `readable` on a socket that becomes readable, one that
+   already is, one that is cancelled, and one whose deadline passes, and `transmit` on a connected
+   socket, refused on kqueue. Halt scenarios refuse each kind with a negative descriptor.
+   `tools/xdp_probe.sh` then drives an AF_XDP socket through a `rotor.Loop` with both kinds, on
+   io_uring and on epoll.
+2. **The module `xdp`.** The XDP program with a map of ports, `Device`, `Queue`, the headers and
+   the checksum, with their unit tests and the mutations each must catch.
+3. **The conformance suite of `xdp`**, over veth in copy mode, in a container with the
+   capabilities that "In the gates" names.
+4. **The rows.** C31 on the named machines, then C27 to C30 on a named machine with a zero-copy
+   driver. Only then may a speed claim be made.
+
 ## What must be measured before it is built
 
 1. **Done, 2026-12-02.** `tools/xdp_probe.sh` answered the ten questions above on Linux 6.18.
@@ -336,7 +386,7 @@ decision 3 claims for every source. The arithmetic says nothing about latency.
 
 ## Open questions
 
-Each question has a proposed answer.
+Each question had a proposed answer, and Camilo ruled each one as proposed on 2026-12-02.
 
 1. **Where AF_XDP lives.** Proposed: a module of rotor, `rotor.xdp`. The other choice is a package
    outside rotor, with only the two operation kinds in rotor (alternative 2).

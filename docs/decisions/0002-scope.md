@@ -10,6 +10,10 @@ groups" and "shared loop" stay in version one. Each is now a part of the reactor
 `rotor.Loop` has none of them. The records with callbacks and the pollers of decision 26 are the
 reactor's too. The row "stalls" stays the core's, on a plain loop and on a reactor.
 
+Amended on 2026-12-02 by decision 36, which Camilo accepted that day. The row "AF_XDP" joins the
+table: UDP over IPv4 and IPv6 on Linux, through an AF_XDP socket, beside the kernel's UDP socket of
+decision 15.
+
 ## Context
 
 The proposal: Linux io_uring and macOS kqueue, TCP sockets, regular files with O_DIRECT, timers,
@@ -34,6 +38,7 @@ Accept the proposal, with four additions, two exclusions it did not name, and on
 | scheduling groups | since 2026-11-07, task queues with shares on one loop, served by deficit round robin in the cost units each task states, and named groups that are the same on every loop. A time quota and preemption stay out (`0030-scheduling-groups.md`) |
 | shared loop | since 2026-11-06, `SharedLoop`, the view of a loop that the program hands each library. The calls that only the program makes fail to compile on it (`0028-correct-use-and-stalls.md`) |
 | stalls | since 2026-11-06, an exact count of the loop's turns at or above a threshold, and a heartbeat that a thread of the program reads to name the callback that holds the loop (`0028-correct-use-and-stalls.md`) |
+| AF_XDP | since 2026-12-02, on Linux: a wait until a descriptor is readable, a send of no bytes that starts the kernel on an AF_XDP socket's TX ring, and the module `xdp`, which a program names as `rotor.xdp` (`0036-af-xdp-for-datagrams.md`) |
 
 The four additions:
 
