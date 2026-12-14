@@ -16,6 +16,7 @@ const uring = @import("uring.zig");
 const group_wake = @import("uring_group.zig");
 const group = @import("linux_shared").group;
 const datagram = @import("uring_datagram.zig");
+const errno_module = @import("uring_errno.zig");
 const shared_datagram = @import("linux_shared").datagram;
 const transmit = @import("linux_shared").transmit;
 
@@ -37,9 +38,9 @@ pub const Extra = struct {
     group: core.datagram.GroupOptions = .{},
 };
 
-/// Hands queued slots to the kernel, oldest first, until the submission ring is full. A timer
-/// takes no entry: it is armed in the heap. Nor does a post: it goes through the mailbox ring the
-/// loop has to its target. A slot cancelled while it waited finishes here, and the kernel never
+/// Hands queued slots to the kernel, oldest first, until the submission ring is full or a
+/// shutdown must wait for the next flush (`shutdown_now`). A timer takes no entry: it is armed
+/// in the heap. Nor does a post: it goes through the mailbox ring the loop has to its target. A slot cancelled while it waited finishes here, and the kernel never
 /// sees it (decision 5, rule 2). The wakes the posts need go last.
 pub fn flush(loop: *Loop) void {
     const tables = &loop.tables;
@@ -65,6 +66,9 @@ fn flush_entry(loop: *Loop, index: u32, slot: *Slot) bool {
         loop.tables.finish_local(index, result);
         return true;
     }
+    if (slot.tag == .shutdown and !slot.flags.descriptor_registered) {
+        return shutdown_now(loop, index, slot);
+    }
     const entries_needed: u32 = if (slot.tag == .close) entries_per_close else 1;
     if (loop.ring.sqe_space() < entries_needed) return false;
     var extra: Extra = .{};
@@ -82,6 +86,37 @@ fn flush_entry(loop: *Loop, index: u32, slot: *Slot) bool {
     prepare(loop.ring.get_sqe().?, slot, user_data, extra);
     loop.tables.hand_over(index, slot);
     return true;
+}
+
+/// Runs the shutdown of a plain descriptor at the flush, as epoll and kqueue do (issue 19).
+/// io_uring runs a shutdown on an io-wq worker, and the worker finds the file only when it starts.
+/// So a close's cancel by descriptor did not find a shutdown that waited for a worker. The close
+/// freed the number, and the worker later shut down the socket that took it. A shutdown that ends
+/// here ends before any close behind it. False keeps it queued for the next flush while an entry
+/// that the kernel has not taken names its descriptor: so a send queued before it goes first.
+fn shutdown_now(loop: *Loop, index: u32, slot: *const Slot) bool {
+    assert(slot.tag == .shutdown);
+    assert(!slot.flags.descriptor_registered);
+    if (entry_names(&loop.ring, slot.descriptor)) return false;
+    loop.tables.take_pending(index);
+    const rc = linux.shutdown(slot.descriptor, @intCast(slot.len));
+    const errno = linux.errno(rc);
+    const failed = errno != .SUCCESS;
+    const result = if (failed) core.event.result_of(errno_module.code_of(errno, .{})) else 0;
+    loop.tables.finish_local(index, result);
+    return true;
+}
+
+/// True when an entry that the kernel has not taken names the plain descriptor `descriptor`. A
+/// registered descriptor's entry holds an index, which can equal a descriptor's number.
+fn entry_names(ring: *ring_module.Ring, descriptor: core.Descriptor) bool {
+    const waiting = ring.sq_ready();
+    var offset: u32 = 0;
+    while (offset < waiting) : (offset += 1) {
+        const sqe = ring.sqe_at(offset);
+        if (sqe.fd == descriptor and sqe.flags & linux.IOSQE_FIXED_FILE == 0) return true;
+    }
+    return false;
 }
 
 /// A `close` takes two entries: the cancel of everything in flight for its descriptor, and the

@@ -191,6 +191,32 @@ What the cancel is for is liveness. io_uring holds a reference to the file, not 
 descriptor number, so an operation in flight survives a plain `close(2)` and its slot would
 never be freed.
 
+### Amendment of 2026-12-14: a shutdown runs at the flush (issue 19)
+
+The cancel of a `close` does not find an operation that waits for an io-wq worker. In Linux 6.18,
+`io_shutdown_prep` sets `REQ_F_FORCE_ASYNC`, so a shutdown always goes to a worker. The worker sets
+`req->file` only when it starts, and a cancel by descriptor compares `req->file`
+(`io_cancel_req_match`). So the close ran first and freed the descriptor's number. The worker then
+looked up the number and shut down the socket that took it. colibri's server saw this: a new
+connection got a FIN before any octet of its response.
+
+Camilo ruled on 2026-12-14 that the flush calls `shutdown(2)` itself for a plain descriptor, as
+epoll and kqueue do. The slot ends with `finish_local`, so it is over before a close behind it.
+
+- **A send queued before it goes first.** While an entry that the kernel has not taken names the
+  descriptor, the shutdown stays queued for the next flush. A tick does not block while an operation
+  is queued (point 7), so the wait is one tick.
+- **A registered descriptor keeps the ring.** Its entry holds an index into the ring's own table,
+  and a close of a process descriptor does not change that table. Its index can equal a plain
+  descriptor's number, so the check above reads `IOSQE_FIXED_FILE` too.
+- **Alternatives.** The loop could keep a close while a shutdown is out on its descriptor, as
+  decision 18's ruling (d) keeps it for the offload. That needs a bounded table and a list of kept
+  closes.
+- **Not covered.** Another opcode that sets `REQ_F_FORCE_ASYNC` in its prep has the same exposure.
+  Nobody has listed those opcodes yet, and this amendment does not cover them.
+
+`src/uring/uring_loop_test_shutdown.zig` holds the tests.
+
 ## 6. A connect's address is converted into storage that lives until the enter returns
 
 The caller passes `core.Address`, rotor's own type, and the kernel wants its own structure. The

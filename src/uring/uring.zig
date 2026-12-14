@@ -431,4 +431,5 @@ test {
     _ = @import("uring_submit_test.zig");
     _ = @import("uring_loop_test.zig");
     _ = @import("uring_loop_test_wakes.zig");
+    _ = @import("uring_loop_test_shutdown.zig");
 }
