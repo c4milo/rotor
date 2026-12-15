@@ -215,7 +215,7 @@ epoll and kqueue do. The slot ends with `finish_local`, so it is over before a c
 - **Not covered.** Another opcode that sets `REQ_F_FORCE_ASYNC` in its prep has the same exposure.
   Nobody has listed those opcodes yet, and this amendment does not cover them.
 
-`src/uring/uring_loop_test_shutdown.zig` holds the tests.
+`src/uring/uring_loop_shutdown_test.zig` holds the tests.
 
 ## 6. A connect's address is converted into storage that lives until the enter returns
 
