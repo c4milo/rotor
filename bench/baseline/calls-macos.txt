@@ -1,6 +1,7 @@
-# The ceilings the `calls` job of .github/workflows/ci.yml holds rotor's echo servers to on macOS:
-# system calls per echo, as `bench/calls/count_calls_macos.sh` counts them on GitHub's
-# `macos-latest` runners. `bench/calls/calls_gate.zig` says how the gate reads its three rounds.
+# The ceilings of rotor's echo servers on macOS: system calls per echo, as
+# `bench/calls/count_calls_macos.sh` counts them. A person runs this gate on a Mac (CLAUDE.md, Call
+# gate). The `calls` job of .github/workflows/ci.yml ran it on GitHub's `macos-latest` runners until
+# 2026-12-23. `bench/calls/calls_gate.zig` says how the gate reads its three rounds.
 #
 # A line is: payload column ceiling candidate. The columns are `unix`, the Unix system calls, and
 # `mach`, the Mach traps.
@@ -15,7 +16,8 @@
 #   rounds in one run differed by up to 0.28, so it follows this rule too.
 #
 # The Unix ceilings catch a change that adds about a call per echo, and nothing smaller. To retake
-# them, run the job, read the gate's "not gated" lines from each run, and apply the same rules.
+# them, run the gate six times, read the gate's "not gated" lines from each run, and apply the same
+# rules.
 
 # rotor at 4096 bytes
 4096 unix 3.05 rotor

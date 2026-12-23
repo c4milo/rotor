@@ -1,5 +1,7 @@
-# What runs on every push to main and every pull request, on three kinds of GitHub-hosted runner:
-# macOS on Apple silicon (`macos-latest`), Linux on x86-64 and Linux on arm64.
+# What runs on every push to main and every pull request, on two kinds of GitHub-hosted runner:
+# Linux on x86-64 and Linux on arm64. No job runs on macOS since 2026-12-23, because GitHub rarely
+# has a free macOS runner. So no job runs the kqueue backend: a developer runs `zig build test` and
+# the call gate on a Mac (CLAUDE.md, Commands).
 #
 # The Linux jobs that hold no baseline (`linux`, `race`, `proofs`, `tla` and `commits`) run on
 # `ubuntu-26.04` and `ubuntu-26.04-arm` since 2026-11-02. The jobs whose numbers are held to a
@@ -9,10 +11,10 @@
 #
 # The gates, each the command a developer runs by hand:
 #
-#   - `test`: `zig build test` on all three. It is the lint, every module's unit tests, the
+#   - `test`: `zig build test` on both. It is the lint, every module's unit tests, the
 #     conformance suite of each backend the host runs, the halt check, the tools' tests, the bench
-#     programs' tests and compile, every example, the hook check and the format check. On macOS the
-#     kqueue suite runs. On Linux the io_uring and epoll suites run on the runner's own kernel.
+#     programs' tests and compile, every example, the hook check and the format check. The
+#     io_uring and epoll suites run on the runner's own kernel.
 #   - `linux`: the Linux gate, on both Linux processors. The io_uring suites run in the container
 #     `tools/linux_test.sh` pins by digest, with `seccomp=unconfined` because Docker's default
 #     profile refuses `io_uring_setup`. The epoll suites run under that default profile.
@@ -23,14 +25,13 @@
 #     mutants, which must fail.
 #   - `calls`: the kernel calls rotor's echo servers make per echo, counted three times and held
 #     to a baseline by `calls_gate`: by the kernel's tracepoints to `bench/baseline/calls.txt` on
-#     both Linux processors, and by the kernel's counts for the process to
-#     `bench/baseline/calls-macos.txt` on macOS.
+#     both Linux processors.
 #   - `commits`: `zig build lint-commits`, on a pull request only.
 #
 # The proofs and the models do not depend on the processor, so they run on x86-64 only.
 #
-# Two more jobs run only when asked. `comparison` runs every night and by hand, on all three kinds
-# of runner, and holds rotor's echo throughput against libuv and libxev to
+# Two more jobs run only when asked. `comparison` runs every night and by hand, on both kinds of
+# runner, and holds rotor's echo throughput against libuv and libxev to
 # `bench/baseline/echo.txt`. `costs` runs by hand, on x86-64 only.
 #
 # **The cost gate rides in the conformance suite** (`src/conformance/conformance_cost.zig`), so
@@ -78,7 +79,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: macOS arm64, runner: macos-latest }
           - { name: Linux x86-64, runner: ubuntu-24.04 }
           - { name: Linux arm64, runner: ubuntu-24.04-arm }
     runs-on: ${{ matrix.runner }}
@@ -298,8 +298,8 @@ jobs:
               --port-base $((22100 + round * 200)) --directory zig-out/epoll-no-class-a
           done
 
-  # Every night, and when started by hand, on each of the three kinds of runner: io_uring on both
-  # Linux processors, kqueue on macOS. It compares rotor against libuv and libxev in one run on one
+  # Every night, and when started by hand, on both kinds of runner: io_uring on both Linux
+  # processors. It compares rotor against libuv and libxev in one run on one
   # runner, and holds the echo rows to `bench/baseline/echo.txt`, whose first sections were taken
   # from this job on 2026-09-22.
   #
@@ -312,33 +312,24 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest]
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
         # A night runs the comparison once on each kind of runner. By hand it runs as often as
         # `comparison_runs` asks.
         run: ${{ fromJSON(inputs.comparison_runs || '[1]') }}
         include:
           - { runner: ubuntu-24.04, name: Linux x86-64 }
           - { runner: ubuntu-24.04-arm, name: Linux arm64 }
-          - { runner: macos-latest, name: macOS arm64 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/zig
       # The runner prints the processor itself, as the baseline names it. This is for a reader of
-      # the log: an arm64 /proc/cpuinfo has no model name, so its implementer and part stand in. On
-      # macOS it also prints the memory and the most threads one process may start, which the timer
-      # step below depends on, and the processes using the most CPU.
+      # the log: an arm64 /proc/cpuinfo has no model name, so its implementer and part stand in.
       - name: What this runner is
         run: |
-          if [ "$RUNNER_OS" = Linux ]; then
-            grep -m1 "model name" /proc/cpuinfo || grep -m2 -E "CPU (implementer|part)" /proc/cpuinfo
-            nproc
-          else
-            sysctl machdep.cpu.brand_string hw.ncpu hw.memsize kern.num_taskthreads
-            ps -Ao pcpu,comm -r | head -8
-          fi
-          uname -r
+          grep -m1 "model name" /proc/cpuinfo || grep -m2 -E "CPU (implementer|part)" /proc/cpuinfo
+          nproc; uname -r
       - name: Build rotor's programs and the pinned alternatives
         run: |
           set -euo pipefail
@@ -361,44 +352,30 @@ jobs:
       - name: Accept storm
         if: ${{ !cancelled() }}
         run: ./zig-out/bin/echo_runner --workload storm --port-base 31000
-      # `std.Io.Threaded` holds a thread per sleeping timer, so 4096 timers is 4096 threads. A macOS
-      # runner lets a process start 2048 (`kern.num_taskthreads`), and on all four of run
-      # 36373291870 it failed at 4096 timers and ran at 256. So there it runs at 256 alone. Every
-      # other candidate runs at both counts everywhere.
       - name: Timer churn, each library in its cheapest mode
         if: ${{ !cancelled() }}
-        run: |
-          set -euo pipefail
-          if [ "$RUNNER_OS" = macOS ]; then
-            ./zig-out/bin/timers_runner --only "rotor,rotor (repeating),libuv,libuv (repeating),libxev"
-            ./zig-out/bin/timers_runner --only std.Io.Threaded --timers 256
-          else
-            ./zig-out/bin/timers_runner
-          fi
+        run: ./zig-out/bin/timers_runner
       - name: One cross-core message
         if: ${{ !cancelled() }}
         run: ./zig-out/bin/crosscore_runner
       # The two measurements `bench/calls/` made on `orbstack`, taken here too. On 2026-09-22 this
       # runner showed rotor's group and accumulate shapes level, where `orbstack` showed the whole-
       # pool group well behind, and its CPU table showed why: a whole-pool group costs this runner's
-      # server no more than a small one (`bench/results/cpu-github-2026-09-22.md`). Both scripts
-      # read Linux's /proc and tracepoints, so they run on Linux only.
+      # server no more than a small one (`bench/results/cpu-github-2026-09-22.md`).
       - name: CPU per echo, server and client
-        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        if: ${{ !cancelled() }}
         run: BIN=zig-out/bin sh bench/calls/cpu_per_echo.sh
       - name: Kernel calls per echo
-        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        if: ${{ !cancelled() }}
         run: sudo BIN=zig-out/bin sh bench/calls/count_calls.sh
 
-  # Kernel calls per echo, held to `bench/baseline/calls.txt` on Linux and to
-  # `bench/baseline/calls-macos.txt` on macOS, on every push and pull request. A count per echo
-  # moves far less with the runner's load than a time does, so this is the speed check steady
-  # enough to run on every change (`bench/calls/calls_gate.zig`). It counts rotor's own echo servers
-  # only: io_uring and epoll with each receive shape on Linux, kqueue with each on macOS. Each of
-  # three rounds runs every row, and the gate judges the smallest count any round gave, because
-  # other work on the runner raises some rounds and a change that adds a call raises all of them.
-  # The Linux count reads the kernel's tracepoints, which needs root. The macOS count reads the
-  # kernel's counts for the server's process, which does not.
+  # Kernel calls per echo, held to `bench/baseline/calls.txt`, on every push and pull request. A
+  # count per echo moves far less with the runner's load than a time does, so this is the speed
+  # check steady enough to run on every change (`bench/calls/calls_gate.zig`). It counts rotor's own
+  # echo servers only: io_uring and epoll with each receive shape. Each of three rounds runs every
+  # row, and the gate judges the smallest count any round gave, because other work on the runner
+  # raises some rounds and a change that adds a call raises all of them. The count reads the
+  # kernel's tracepoints, which needs root.
   calls:
     name: Calls per echo, ${{ matrix.name }}
     strategy:
@@ -413,25 +390,15 @@ jobs:
             runner: ubuntu-24.04-arm
             count: sudo SECONDS_PER_RUN=1 BIN=zig-out/bin sh bench/calls/count_calls.sh
             baseline: bench/baseline/calls.txt
-          - name: macOS arm64
-            runner: macos-latest
-            count: SECONDS_PER_RUN=1 BIN=zig-out/bin sh bench/calls/count_calls_macos.sh
-            baseline: bench/baseline/calls-macos.txt
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/zig
       - name: What this runner is
-        if: ${{ runner.os == 'Linux' }}
         run: |
           grep -m1 "model name" /proc/cpuinfo || grep -m2 -E "CPU (implementer|part)" /proc/cpuinfo
           nproc; uname -r
-      - name: What this runner is
-        if: ${{ runner.os == 'macOS' }}
-        run: |
-          sysctl -n machdep.cpu.brand_string hw.ncpu
-          sw_vers -productVersion; uname -r
       - name: Build rotor's echo servers, the client and the gate
         run: zig build bench-echo
       # One second per row: at three, an epoll row made events faster than the trace reader took
@@ -455,7 +422,6 @@ jobs:
       # `libc6-dbg` the mirror no longer held, and the install failed with a 404. On 2026-11-11
       # the mirror's name did not resolve. Each failed the nightly run with rotor unchanged.
       - name: Hold rotor's own instructions per operation to the baseline
-        if: ${{ runner.os == 'Linux' }}
         run: |
           set -euo pipefail
           installed=no

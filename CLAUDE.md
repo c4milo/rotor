@@ -363,14 +363,15 @@ was about to push.
   SHA-256, so it is a step of its own and not part of `zig build test`, which only compiles the
   tool. A change to the handshake changes the model in the same commit.
 - Continuous integration: `.github/workflows/ci.yml` runs on every push to `main` and every pull
-  request, on three kinds of GitHub-hosted runner: macOS on Apple silicon, Linux on x86-64 and
-  Linux on arm64. Each job is the command a developer runs by hand: `zig build test` on all three;
-  the Linux gate and the race gate on both Linux processors; the call gate on all three;
+  request, on two kinds of GitHub-hosted runner: Linux on x86-64 and Linux on arm64. No job runs
+  on macOS: Camilo took those jobs out on 2026-12-23, because GitHub rarely has a free macOS
+  runner. **So no job runs the kqueue backend.** Before you land a change that kqueue can see, run
+  `zig build test` and the macOS call gate below on a Mac. Each job is the command a developer runs
+  by hand: `zig build test`, the Linux gate, the race gate and the call gate on both processors;
   `zig build proofs` and
   `zig build tla` on x86-64 Linux; and `zig build lint-commits` on a pull request. The comparison
-  against libuv and libxev, held to `bench/baseline/echo.txt`, runs on all three every night at
-  06:17 UTC and when started by hand. The file has sections for x86-64 and arm64 processors and none
-  for the macOS runners, so there the comparison reports and gates nothing. The cost probes run only
+  against libuv and libxev, held to `bench/baseline/echo.txt`, runs on both every night at
+  06:17 UTC and when started by hand. The cost probes run only
   by hand, on x86-64. Zig is downloaded from
   ziglang.org by `.github/actions/zig`, Lean from its GitHub release and TLC from the tlaplus
   release, each checked against a pinned SHA-256; no third-party action runs. GitHub's own
@@ -403,7 +404,7 @@ was about to push.
   does, and a tolerance of 2 percent catches what the cost gates' factor of ten cannot. It counts
   with `/usr/bin/time -l` on macOS and Valgrind's cachegrind on Linux, and the programs are built
   for the baseline processor so every machine of an architecture counts alike. `zig build test`
-  runs it and skips where there is no counter: GitHub's macOS runners report no instructions, and a
+  runs it and skips where there is no counter: GitHub's macOS runners reported no instructions, and a
   Linux host without Valgrind has none. CI's Linux runners install Valgrind and run it on every
   push. A count under the baseline by more than the tolerance passes and asks for a lower
   baseline, so a gain is kept. Added on 2026-09-30, after a fill of `undefined` arrays that took a
