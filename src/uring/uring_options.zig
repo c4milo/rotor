@@ -8,8 +8,9 @@ pub const Options = struct {
     /// [1, core.constants.operations_max].
     operations: u32,
     /// Submission ring entries, a power of two in [1, constants.entries_max], or 0 for the
-    /// default: `operations` rounded up to a power of two and capped at `entries_max`. One
-    /// tick submits at most this many operations; the rest wait for the next.
+    /// default: `operations` rounded up to a power of two and capped at `entries_max`. The ring
+    /// holds at least `constants.entries_min`, 2, because a `close` takes two entries. One tick
+    /// submits at most as many operations as the ring has entries; the rest wait for the next.
     entries: u16 = 0,
     /// How often the loop measures an operation (decision 9, rule 2).
     sampling: core.statistics.Options = .{},

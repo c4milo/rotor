@@ -2,8 +2,17 @@
 const std = @import("std");
 
 /// Submission ring entries a loop may be initialised with: a power of two in [1, entries_max],
-/// which is io_uring's own bound.
+/// which is io_uring's own bound. The ring holds at least `entries_min` of them.
 pub const entries_max: u16 = 32768;
+
+/// Submission entries a `close` takes: the cancel of everything in flight for its descriptor, and the
+/// close itself, hard-linked so the close runs whatever the cancel found (decision 5, rule 6).
+pub const entries_per_close: u16 = 2;
+
+/// The fewest submission ring entries a loop's ring holds, whatever its options ask for. The two
+/// entries of a `close` go into the ring together, so on a ring of one entry a close waited for
+/// ever, and so did each operation behind it (decision 11, amendment of 2026-12-23).
+pub const entries_min: u16 = entries_per_close;
 
 /// Times one `tick` re-enters the ring after a signal (EINTR) or a transient EAGAIN interrupts
 /// `io_uring_enter`. The submission tail and every pending completion survive the interruption,
@@ -86,6 +95,9 @@ pub const kernel_room_max: u32 = @import("core").constants.batch_max;
 comptime {
     const assert = std.debug.assert;
     assert(std.math.isPowerOfTwo(entries_max));
+    assert(std.math.isPowerOfTwo(entries_min));
+    assert(entries_min >= entries_per_close);
+    assert(entries_min <= entries_max);
     assert(own_entries_max <= @import("core").constants.kernel_own_max);
     assert(remote_entries >= 1);
     assert(remote_entries <= entries_max);

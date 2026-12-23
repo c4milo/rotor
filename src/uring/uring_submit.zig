@@ -69,7 +69,7 @@ fn flush_entry(loop: *Loop, index: u32, slot: *Slot) bool {
     if (slot.tag == .shutdown and !slot.flags.descriptor_registered) {
         return shutdown_now(loop, index, slot);
     }
-    const entries_needed: u32 = if (slot.tag == .close) entries_per_close else 1;
+    const entries_needed: u32 = if (slot.tag == .close) constants.entries_per_close else 1;
     if (loop.ring.sqe_space() < entries_needed) return false;
     var extra: Extra = .{};
     switch (slot.tag) {
@@ -118,10 +118,6 @@ fn entry_names(ring: *ring_module.Ring, descriptor: core.Descriptor) bool {
     }
     return false;
 }
-
-/// A `close` takes two entries: the cancel of everything in flight for its descriptor, and the
-/// close itself, hard-linked so the close runs whatever the cancel found (decision 5, rule 6).
-const entries_per_close: u32 = 2;
 
 /// One message scratch per entry, reused each tick as `connect_extra`'s storage is.
 /// A receive from a group whose buffers cannot hold a coalesced datagram turns coalescing off on

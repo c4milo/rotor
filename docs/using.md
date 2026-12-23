@@ -102,7 +102,8 @@ defer loop.deinit();
 - `operations` is the most operations the loop holds in flight at once, and what sizes its
   tables: at most `constants.operations_max`, 2^20.
 - `entries` sizes the io_uring submission ring. Left at 0 it is `operations` rounded up to a
-  power of two, capped at 32,768; kqueue takes it and sizes nothing by it.
+  power of two, capped at 32,768. The ring holds at least 2, because a `close` takes two entries.
+  kqueue takes `entries` and sizes nothing by it.
 - `memory_bytes` is a function of the options, and `init` asserts the block is large enough and
   aligned to `memory_alignment`. The memory is the loop's until `deinit`.
 - `init` must run on the thread that will own the loop. Every other call on the loop asserts that

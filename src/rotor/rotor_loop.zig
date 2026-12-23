@@ -106,8 +106,9 @@ pub const Loop = struct {
         /// [1, constants.operations_max].
         operations: u32,
         /// Submission ring entries on io_uring, a power of two in [1, 32768], or 0 for the
-        /// default: `operations` rounded up to a power of two and capped at that most. kqueue and
-        /// epoll take it and size nothing by it.
+        /// default: `operations` rounded up to a power of two and capped at that most. The ring holds
+        /// at least 2, because a `close` takes two entries. kqueue and epoll take it and size nothing
+        /// by it.
         entries: u16 = 0,
         /// How often the loop measures an operation (decision 9).
         sampling: core.statistics.Options = .{},
