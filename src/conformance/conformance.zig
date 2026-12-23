@@ -256,6 +256,7 @@ test {
     _ = @import("conformance_statistics.zig");
     _ = @import("conformance_reuse_port.zig");
     _ = @import("conformance_timers.zig");
+    _ = @import("conformance_unix.zig");
     _ = @import("conformance_udp.zig");
     _ = @import("conformance_udp_coalesce.zig");
     _ = @import("conformance_udp_burst.zig");

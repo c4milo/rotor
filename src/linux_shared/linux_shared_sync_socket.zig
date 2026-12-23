@@ -116,7 +116,8 @@ pub fn set_option(descriptor: Descriptor, level: i32, name: u32, enabled: bool) 
     if (errno != .SUCCESS) return socket_call_error(errno);
 }
 
-fn socket_error(errno: linux.E) SocketError {
+/// `pub` for `linux_shared_sync_unix.zig`, which opens a socket too.
+pub fn socket_error(errno: linux.E) SocketError {
     assert(errno != .SUCCESS);
     return switch (errno) {
         .AFNOSUPPORT => error.AddressFamilyUnsupported,

@@ -2,8 +2,7 @@
 //! here turns queued slots into submission entries. `prepare` is the pure part, a slot in and a
 //! submission entry out, and it is tested on every host.
 //!
-//! One of the six hot files decision 7 names. This is the plain version: no technique of that
-//! decision's list is used, and docs/hot-path-ledger.md has no row for this file.
+//! One of the hot files decision 7 names. docs/hot-path-ledger.md has two rows for it, H4 and H10.
 const std = @import("std");
 const assert = std.debug.assert;
 const assert_class_a = core.assertion_class.assert_class_a;
@@ -26,7 +25,7 @@ const Slot = core.Slot;
 
 /// What `prepare` needs beside the slot, because the slot cannot hold it.
 pub const Extra = struct {
-    /// For `connect`: where the address sits in the kernel's form, and its length. The kernel
+    /// For `connect` and `connect_unix`: where the address sits in the kernel's form, and its length. The kernel
     /// reads it while `io_uring_enter` runs (recalled; the conformance suite connects with
     /// storage it reuses after the call), so the storage lives until `enter` returns.
     address: u64 = 0,
@@ -73,7 +72,7 @@ fn flush_entry(loop: *Loop, index: u32, slot: *Slot) bool {
     if (loop.ring.sqe_space() < entries_needed) return false;
     var extra: Extra = .{};
     switch (slot.tag) {
-        .connect => extra = connect_extra(loop, slot),
+        .connect, .connect_unix => extra = connect_extra(loop, slot),
         .receive_from, .send_to => {
             extra = datagram_extra(loop);
             if (slot.tag == .receive_from) limit_coalescing(loop, slot);
@@ -131,18 +130,31 @@ fn limit_coalescing(loop: *Loop, slot: *const Slot) void {
 }
 
 fn datagram_extra(loop: *Loop) Extra {
-    assert(loop.messages_used < loop.messages.len);
-    const message = &loop.messages[loop.messages_used];
-    loop.messages_used += 1;
-    return .{ .message = message, .group = loop.datagram_shape.options };
+    return .{ .message = &take_scratch(loop).message, .group = loop.datagram_shape.options };
 }
 
-fn connect_extra(loop: *Loop, slot: *const Slot) Extra {
+fn take_scratch(loop: *Loop) *datagram.Scratch {
+    assert(loop.messages_used < loop.messages.len);
+    const scratch = &loop.messages[loop.messages_used];
+    loop.messages_used += 1;
+    return scratch;
+}
+
+/// Not inlined: a connect is rare, and with the conversions of its two addresses in the tick the
+/// compiler stopped inlining the tick's enter (docs/hot-path-ledger.md, row H10).
+///
+/// A Unix socket's address is four times the size of `addresses`' storage, so it takes the entry's
+/// message scratch: an entry is one operation, so no datagram operation needs it too (decision 37).
+noinline fn connect_extra(loop: *Loop, slot: *const Slot) Extra {
+    if (slot.tag == .connect_unix) {
+        const unix_storage = &take_scratch(loop).unix_address;
+        const unix_len = address_module.unix_to_kernel(slot.unix_address(), unix_storage);
+        return .{ .address = @intFromPtr(unix_storage), .address_len = unix_len };
+    }
     assert(loop.addresses_used < loop.addresses.len);
     const storage = &loop.addresses[loop.addresses_used];
     loop.addresses_used += 1;
-    const address = slot.address();
-    const len = address_module.to_kernel(address, storage);
+    const len = address_module.to_kernel(slot.address(), storage);
     return .{ .address = @intFromPtr(storage), .address_len = len };
 }
 
@@ -155,7 +167,7 @@ pub fn prepare(sqe: *linux.io_uring_sqe, slot: *const Slot, user_data: u64, extr
     sqe.fd = slot.descriptor;
     switch (slot.tag) {
         .accept => prepare_accept(sqe, slot),
-        .connect => {
+        .connect, .connect_unix => {
             ring_module.set_opcode(sqe, .CONNECT);
             sqe.addr = extra.address;
             sqe.off = extra.address_len;

@@ -46,6 +46,7 @@ pub const tables = @import("tables/tables.zig");
 pub const tick_error = @import("tick_error.zig");
 pub const tick_share = @import("tick_share.zig");
 pub const timer_heap = @import("timer_heap.zig");
+pub const unix_address = @import("unix_address.zig");
 pub const waiters = @import("waiters.zig");
 
 /// How long a tick may wait, on the loop's clock (`now_ns`). A program bounds the wait of a plain
@@ -98,6 +99,7 @@ pub const Message = operation.Message;
 pub const Operation = operation.Operation;
 pub const Slot = slot.Slot;
 pub const Tables = tables.Tables;
+pub const UnixAddress = unix_address.UnixAddress;
 
 const testing = std.testing;
 
@@ -166,6 +168,7 @@ test {
     _ = tick_error;
     _ = tick_share;
     _ = timer_heap;
+    _ = unix_address;
     _ = waiters;
     _ = @import("waiters_test.zig");
 }

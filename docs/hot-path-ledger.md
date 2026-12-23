@@ -18,6 +18,7 @@ names no record and adds no poller, with the hint and without it. The tree is d1
 | H7 | `src/epoll/epoll.zig`, `take_reserved` | `noinline` and `@branchHint(.cold)` | work gate on epoll: post, post-operation, wait, task, record, poller | 1174, 3073, 644, 610, 1246, 569 | 1142, 3009, 628, 594, 1230, 553 | arm64 container on `mac`, cachegrind | 0ce36b5 | 2026-11-08 |
 | H8 | `src/kqueue/kqueue_reap.zig`, `take_reserved` | `noinline` and `@branchHint(.cold)` | work gate on kqueue: post, post-operation, task, record, poller | 1239, 3174, 631, 1312, 585 | 1202, 3112, 613, 1295, 568 | `mac`, `/usr/bin/time -l`, the median of three runs each | 0ce36b5 | 2026-11-08 |
 | H9 | `src/reactor/reactor_tick.zig`, `tick_dispatched` | `@branchHint(.cold)` | work gate on io_uring: task, tasks-64, record, poller, tasks-groups-4, tasks-groups-16, call | 542, 3956, 1187, 497, 12400, 13072, 2377 | 534, 3884, 1182, 493, 12300, 12996, 2360 | arm64 container on `mac`, cachegrind | 7679de4 | 2026-11-11 |
+| H10 | `src/uring/uring_submit.zig`, `connect_extra` | `noinline` | work gate on io_uring: post, post-operation, timer, task, record, poller, call, connection | 1174, 3154, 1156, 658, 1341, 612, 2689, 4200 | 1117, 3042, 1123, 601, 1286, 561, 2539, 4066 | x86-64 cloud virtual machine, cachegrind | this commit | 2026-12-23 |
 
 Without the hint the compiler inlines `tick_dispatched` into `tick`, and every tick saves more
 registers, also when it skips the dispatch. The counts are the same on every run, so the gain is
@@ -51,3 +52,8 @@ The drain returns what the slow path returns, so no value of the drain lives acr
 Without the hints the compiler inlines the slow path into the drain, and each tick counts 16 to 64
 instructions more. Camilo amended decision 7 for these rows on 2026-11-08, and they were
 measured again that day, on the tree of decision 32's finish.
+
+Row H10: `connect_unix` (decision 37) put the conversion of a second address in the flush. The
+compiler then stopped inlining `Ring.enter` into the tick, and each tick counted about 60
+instructions more. With both conversions in a function of their own it inlines `Ring.enter` again.
+Before decision 37 the same machine counted 1111, 3026, 1120, 598, 1283, 558, 2530 and 4074.

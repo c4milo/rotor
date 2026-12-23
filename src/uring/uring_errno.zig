@@ -31,6 +31,9 @@ pub const Context = struct {
     /// The operation receives into a provided-buffer group, where ENOBUFS means the group is
     /// empty and not that the kernel is out of memory.
     from_group: bool = false,
+    /// The operation connects to a Unix socket, where a missing path has a code of its own
+    /// (decision 37).
+    unix_connect: bool = false,
 };
 
 /// The code a failed operation's errno carries.
@@ -68,10 +71,15 @@ pub fn code_of(errno: E, context: Context) Code {
         // Every other errno means on io_uring what it means for a backend that makes the call
         // itself, so `core.errno` maps it. ENOMEM there covers the state io_uring keeps of a
         // connect it tries again (`io_connect` in io_uring/net.c).
-        else => core.errno.datagram_code_of(errno),
+        else => code_of_any_call(errno, context),
     };
     assert(code != .timeout);
     return code;
+}
+
+fn code_of_any_call(errno: E, context: Context) Code {
+    if (context.unix_connect) return core.errno.unix_connect_code_of(errno);
+    return core.errno.datagram_code_of(errno);
 }
 
 /// ENOBUFS. For a receive from a provided-buffer group, `io_buffer_select` found the group empty
@@ -127,6 +135,7 @@ const testing = std.testing;
 const Row = struct { errno: E, context: Context = .{}, code: Code };
 
 const group: Context = .{ .from_group = true };
+const unix_connect: Context = .{ .unix_connect = true };
 
 /// Every arm of the map by name, and every arm that reads the context under each context.
 const rows = [_]Row{
@@ -166,6 +175,13 @@ const rows = [_]Row{
     .{ .errno = .OPNOTSUPP, .code = .unexpected },
     .{ .errno = .TIME, .code = .unexpected },
     .{ .errno = .OWNERDEAD, .code = .unexpected },
+    // A connect to a Unix socket names three of them (decision 37), and no other call does.
+    .{ .errno = .AGAIN, .context = unix_connect, .code = .would_block },
+    .{ .errno = .NOENT, .context = unix_connect, .code = .file_not_found },
+    .{ .errno = .ACCES, .context = unix_connect, .code = .access_denied },
+    .{ .errno = .CONNREFUSED, .context = unix_connect, .code = .connection_refused },
+    .{ .errno = .NOENT, .code = .unexpected },
+    .{ .errno = .ACCES, .code = .unexpected },
 };
 
 test "every arm of the map yields its code, and an arm that reads the context obeys it" {
@@ -176,8 +192,10 @@ test "every arm of the map yields its code, and an arm that reads the context ob
 }
 
 test "the map names 22 errnos for every operation, and no other" {
-    const contexts = [_]Context{ .{}, group };
-    const named = [_]u32{ 22, 22 };
+    // A connect to a Unix socket names ENOENT and EACCES, and not the datagram's EMSGSIZE and
+    // EDESTADDRREQ.
+    const contexts = [_]Context{ .{}, group, unix_connect };
+    const named = [_]u32{ 22, 22, 22 };
     for (contexts, named) |context, expected| {
         var count: u32 = 0;
         for (1..4096) |number| {

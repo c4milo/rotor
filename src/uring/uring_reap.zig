@@ -144,7 +144,10 @@ fn complete_negative(loop: *Loop, cqe: *const linux.io_uring_cqe) ?Event {
         loop.tables.requeue(handle.index);
         return null;
     }
-    var code = errno_module.code_of(errno, .{ .from_group = slot.flags.buffer_group });
+    var code = errno_module.code_of(errno, .{
+        .from_group = slot.flags.buffer_group,
+        .unix_connect = slot.tag == .connect_unix,
+    });
     // An operation that a cancel is waiting for, and that the kernel ended having transferred
     // nothing, was cancelled as far as its caller can tell: EAGAIN and EINTR are not retried
     // once a cancel is asked for, and they are not the caller's to interpret.
@@ -168,12 +171,15 @@ fn note_close(loop: *Loop, slot: *const Slot) void {
 }
 
 /// EAGAIN and EINTR transferred nothing, so the operation goes back on the pending list, unless
-/// it ran out of retries, a cancel is waiting for it, or it is a `transmit`.
+/// it ran out of retries, a cancel is waiting for it, or it is a `transmit` or a `connect_unix`.
 fn should_retry(slot: *const Slot, errno: linux.E) bool {
     if (!errno_module.is_retryable(errno)) return false;
     // The frames a `transmit` leaves wait on the caller's ring, so its EAGAIN is the caller's to
     // see as `would_block` (decision 36, ruling 5).
     if (slot.tag == .transmit) return false;
+    // A full queue of connections empties when the listener accepts, which this loop cannot wait
+    // for, so a connect to a Unix socket hears of it at once, as on epoll (decision 37).
+    if (slot.tag == .connect_unix) return false;
     if (slot.flags.cancel_requested) return false;
     return slot.retries < core.constants.transfer_retries_max;
 }

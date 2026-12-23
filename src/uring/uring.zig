@@ -78,10 +78,10 @@ pub const Loop = struct {
     /// reads them while `enter` runs, and `tick` reuses the storage after it.
     addresses: []address.Storage,
     addresses_used: u32,
-    /// One per submission entry, for a `receive_from` or a `send_to`: the kernel reads the
-    /// `msghdr` while `io_uring_enter` runs, so it lives exactly as long as `addresses` does
-    /// and is reused the same way (decision 15).
-    messages: []datagram_module.Message,
+    /// One per submission entry, for a `receive_from`, a `send_to` or a `connect_unix`: the kernel
+    /// reads the `msghdr`, or the Unix socket's address, while `io_uring_enter` runs, so it lives
+    /// exactly as long as `addresses` does and is reused the same way (decisions 15 and 37).
+    messages: []datagram_module.Scratch,
     messages_used: u32,
     /// The reserve every datagram group of this loop uses, fixed by the first
     /// `provide_datagram_buffers`. One loop serves one shape, so the prefix a reap subtracts is a
@@ -147,7 +147,7 @@ pub const Loop = struct {
         _ = layout.add(core.Heartbeat, 1);
         _ = layout.add(Handle, HandleQueue.capacity_for(options.operations));
         _ = layout.add(address.Storage, entries_of(options));
-        _ = layout.add(datagram_module.Message, entries_of(options));
+        _ = layout.add(datagram_module.Scratch, entries_of(options));
         return layout.bytes;
     }
 
@@ -195,7 +195,7 @@ pub const Loop = struct {
         const line = &layout.take(memory, core.Heartbeat, 1)[0];
         const handles = layout.take(memory, Handle, HandleQueue.capacity_for(options.operations));
         loop.addresses = layout.take(memory, address.Storage, entries_of(options));
-        loop.messages = layout.take(memory, datagram_module.Message, entries_of(options));
+        loop.messages = layout.take(memory, datagram_module.Scratch, entries_of(options));
         assert(layout.bytes == memory_bytes(options));
         loop.tables.init(slots, entries, starts, line, .{
             .id = options.id,

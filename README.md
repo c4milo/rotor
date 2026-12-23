@@ -15,7 +15,7 @@ Linux, kqueue on macOS, and epoll on Linux where io_uring is not available.
 |---|---|
 | Backends | io_uring on Linux 6.17 or later; epoll on Linux where io_uring is refused; kqueue on macOS |
 | Model | Completion-based. A program submits operations in batches, and each operation ends with exactly one final event. |
-| Operations | TCP, UDP with ECN, files, timers and repeating timers, deadlines, cancellation, and messages between loops |
+| Operations | TCP, Unix stream sockets, UDP with ECN, files, timers and repeating timers, deadlines, cancellation, and messages between loops |
 | Memory | rotor allocates nothing. A program gives each loop its memory once, at startup, and every table has a fixed limit. |
 | Threads | One loop per thread, with no locks. Loops post messages to each other, across threads or processes. |
 | Reactor | Optional. `rotor.Reactor(rotor.Loop)` adds records with callbacks, pollers, tasks, scheduling groups and cross-core calls, for libraries that share one loop. A program that does not name it has none of its code. |
@@ -193,7 +193,7 @@ and the commands to take every number again.
 
 ## Limits
 
-- **Not in version one:** TLS, DNS, Unix sockets, process spawning, Windows, and a `std.Io`
+- **Not in version one:** TLS, DNS, process spawning, Windows, and a `std.Io`
   adapter. [Design record 2](docs/decisions/0002-scope.md) says why, and what would bring each in.
 - **No C ABI.** rotor is a Zig library. [Design record 16](docs/decisions/0016-c-abi-for-c-consumers.md)
   says why it has no C interface.
@@ -258,6 +258,7 @@ and the commands to take every number again.
 | [33](docs/decisions/0033-a-core-and-an-optional-layer.md) | a core for the loop, and an optional reactor | accepted |
 | [34](docs/decisions/0034-a-package-for-std-io-futures.md) | a package of its own for `std.Io` and its Future API | accepted, not built |
 | [36](docs/decisions/0036-af-xdp-for-datagrams.md) | AF_XDP for datagrams | accepted, not built |
+| [37](docs/decisions/0037-unix-stream-sockets.md) | Unix stream sockets | built, for review |
 
 A proposed record describes something not yet built. A declined record describes something rotor
 will not build, and why. A withdrawn record was proposed and then withdrawn, and rotor builds

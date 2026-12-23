@@ -4,6 +4,7 @@ const std = @import("std");
 const linux = std.os.linux;
 const core = @import("core");
 const shared = @import("linux_shared").sync_socket;
+const unix_calls = @import("linux_shared").sync_unix;
 
 const Address = core.Address;
 const Descriptor = core.Descriptor;
@@ -29,6 +30,13 @@ pub fn open_socket(family: Address.Family) SocketError!Descriptor {
 
 pub fn listen(address: *const Address, options: ListenOptions) ListenError!Descriptor {
     return shared.listen(address, options, socket_flags);
+}
+
+pub fn listen_unix(
+    address: *const core.UnixAddress,
+    options: core.sync.UnixListenOptions,
+) core.sync.UnixListenError!Descriptor {
+    return unix_calls.listen_unix(address, options, socket_flags);
 }
 
 pub fn open_datagram(

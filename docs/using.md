@@ -202,8 +202,8 @@ The rules every caller relies on (decision 5):
 2. `cancel(handle)` is a request. The answer is the operation's final event: `Canceled` when
    nothing was transferred, or the bytes that moved.
 3. From `submit` to the final event, the buffer an operation names belongs to the loop: do not read,
-   write, reuse or free it. This covers the `Address` a `connect` names and the `Outbound` a
-   `send_to` names. Provided buffers change hands differently (below).
+   write, reuse or free it. This covers the `Address` a `connect` names, the
+   `UnixAddress` a `connect_unix` names and the `Outbound` a `send_to` names. Provided buffers change hands differently (below).
 4. `timeout_ns` on an operation is a deadline the loop enforces by cancelling it; the final event
    then says `Timeout`.
 5. Timers live in the loop and cost no descriptor. `timer{ .after_ns, .repeat_ns }`: one event, or
@@ -223,6 +223,7 @@ Every `Operation` has `user_data`, an optional `timeout_ns`, `descriptor_registe
 |---|---|---|
 | `accept` | a listener, `multishot` | the accepted socket, one event per connection when multishot |
 | `connect` | a socket and an `*const Address` | 0 |
+| `connect_unix` | a socket and an `*const UnixAddress` | 0, or why it was refused (Unix sockets, below) |
 | `receive` | a socket and a target: a buffer, or a provided-buffer group; `multishot` with a group | bytes received, 0 at end of stream, which ends a multishot receive |
 | `send` | a socket and a buffer | bytes sent; a short send is a result under the buffer's length |
 | `shutdown` | a socket and `how` | 0 |
@@ -240,9 +241,43 @@ Every `Operation` has `user_data`, an optional `timeout_ns`, `descriptor_registe
 
 Descriptors come from `rotor.sync`, which makes the calls a loop does not: `open_socket`,
 `listen(&address, .{ .backlog, .reuse_port })`, `open_datagram(family, bind_to, .{})`,
-`local_address`, `set_no_delay`, `set_buffer_bytes`, `close_now`, and for files
+`open_unix_socket`, `listen_unix(&address, .{ .backlog })`, `local_address`, `set_no_delay`, `set_buffer_bytes`, `close_now`, and for files
 `open_file`, `file_size`, `set_file_size`, `sync_directory`. `Address` is rotor's own type,
 IPv4 or IPv6 with a port and a scope id; no kernel type is part of the surface.
+
+#### Unix sockets
+
+A Unix stream socket connects two processes of one host through a path in the filesystem
+(decision 37). It has a kind of its own to connect, `connect_unix`, and two calls of `rotor.sync`:
+
+```zig
+const address = try rotor.UnixAddress.init(path);
+const listener = try rotor.sync.listen_unix(&address, .{ .backlog = 128 });
+const client = try rotor.sync.open_unix_socket();
+const accept = rotor.Operation.accept(accept_data, listener);
+const connect = rotor.Operation.connect_unix(connect_data, client, &address);
+```
+
+After the connect, both ends take the operations of a TCP socket: `receive`, `send`, `shutdown` and
+`close`. `set_no_delay` is TCP's alone, and `local_address` refuses a Unix socket with
+`AddressFamilyUnsupported`.
+
+`UnixAddress.init` copies the path, which holds at most `constants.unix_path_bytes_max` bytes: 107 on
+Linux and 103 on macOS. A longer path is `PathTooLong`. An empty path, and one with a zero byte, is
+`PathInvalid`, so Linux's abstract names are refused.
+
+A connect never waits for the listener. It ends with 0, or with one of these:
+
+| result | what it found |
+|---|---|
+| `file_not_found` | no file at the path |
+| `connection_refused` | a file, and no socket that listens: most often a server that ended and left it. On macOS also a listener whose queue is full |
+| `would_block` | on Linux, a listener whose queue of connections is full: connect again later |
+| `access_denied` | a socket this process may not write to, or a directory it may not search |
+
+The listener's file is the program's. `listen_unix` answers `AddressInUse` for any file at the path,
+one that a dead server left included, and the close of a listener leaves the file. rotor removes
+neither. The file's permissions, which say who may connect, are what the process's umask leaves.
 
 #### Socket buffer sizes
 

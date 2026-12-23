@@ -9,6 +9,7 @@ const operation_module = @import("operation.zig");
 const Address = operation_module.Address;
 const Descriptor = operation_module.Descriptor;
 const Operation = operation_module.Operation;
+const UnixAddress = @import("unix_address.zig").UnixAddress;
 
 test "an address keeps its family, its port and its octets" {
     const loopback = Address.ipv4(.{ 127, 0, 0, 1 }, 8080);
@@ -55,6 +56,7 @@ test "an operation names its code and a well-formed one passes assert_valid" {
 test "every kind that names a descriptor may name a registered one, but a close" {
     var bytes: [8]u8 = @splat(0);
     const address = Address.ipv4(.{ 127, 0, 0, 1 }, 80);
+    const unix_path = try UnixAddress.init("/run/server.sock");
     const last = constants.registered_descriptors_max - 1;
     const kinds = [_]Operation.Kind{
         .{ .accept = .{ .listener = last } },
@@ -66,8 +68,9 @@ test "every kind that names a descriptor may name a registered one, but a close"
         .{ .write = .{ .file = 6, .buffer = .{ .bytes = &bytes }, .offset = 0 } },
         .{ .fdatasync = .{ .file = 0 } },
         .{ .fsync = .{ .file = 8 } },
+        .{ .connect_unix = .{ .socket = 9, .address = &unix_path } },
     };
-    const named = [_]Descriptor{ last, 1, 2, 3, 4, 5, 6, 0, 8 };
+    const named = [_]Descriptor{ last, 1, 2, 3, 4, 5, 6, 0, 8, 9 };
     for (kinds, named) |kind, index| {
         const operation: Operation = .{
             .user_data = 1,
@@ -140,4 +143,15 @@ test "each constructor builds its kind with every field it was given, and nothin
     try std.testing.expect(built[13].kind.send_to.buffer.bytes.len == 1);
     try std.testing.expect(built[14].kind.fsync.file == 16);
     try std.testing.expect(!built[15].kind.accept.multishot and built[15].kind.accept.listener == 17);
+}
+
+test "the constructor of a connect to a Unix socket builds its kind, and nothing else set" {
+    const address = try UnixAddress.init("/run/server.sock");
+    const built = Operation.connect_unix(17, 18, &address);
+    try testing.expectEqual(Operation.Tag.connect_unix, built.tag());
+    try testing.expectEqual(@as(u64, 17), built.user_data);
+    try testing.expectEqual(@as(Descriptor, 18), built.kind.connect_unix.socket);
+    try testing.expectEqual(&address, built.kind.connect_unix.address);
+    try testing.expectEqual(@as(u64, 0), built.timeout_ns);
+    try testing.expect(!built.descriptor_registered);
 }

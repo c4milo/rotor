@@ -49,6 +49,26 @@ pub fn from_kernel(storage: *const Storage, len: posix.socklen_t) ?Address {
     return Address.ipv6(storage.in6.addr, port, storage.in6.scope_id);
 }
 
+/// Room for a Unix socket's address (decision 37).
+pub const UnixStorage = posix.sockaddr.un;
+
+/// Writes `address` into `storage` in the kernel's form, and returns the length the kernel expects:
+/// the bytes before the path, the path and the zero that ends it.
+pub fn unix_to_kernel(address: *const core.UnixAddress, storage: *UnixStorage) posix.socklen_t {
+    const path = address.path();
+    const len = @offsetOf(UnixStorage, "path") + path.len + 1;
+    storage.* = std.mem.zeroes(UnixStorage);
+    if (@hasField(UnixStorage, "len")) storage.len = @intCast(len);
+    storage.family = posix.AF.UNIX;
+    @memcpy(storage.path[0..path.len], path);
+    return @intCast(len);
+}
+
+comptime {
+    // The longest path leaves room for the zero that ends it.
+    assert(@sizeOf(@FieldType(UnixStorage, "path")) >= core.constants.unix_path_bytes_max + 1);
+}
+
 /// The four octets of an IPv4 address as the kernel's `in_addr` holds them: network byte order
 /// in both, so they move as they are. A control message carries a bare address with no port
 /// (decision 15), which neither `to_kernel` nor `from_kernel` can express.
@@ -100,6 +120,19 @@ test "an IPv6 address round-trips with its scope id" {
     try testing.expectEqual(@as(u16, 443), back.port);
     try testing.expectEqual(@as(u32, 7), back.scope_id);
     try testing.expectEqualSlices(u8, &octets, &back.bytes);
+}
+
+test "a Unix path is written after the family, with a zero that its length counts" {
+    const longest: [core.constants.unix_path_bytes_max]u8 = @splat('p');
+    for ([_][]const u8{ "/run/s", &longest }) |path| {
+        var storage: UnixStorage = undefined;
+        const len = unix_to_kernel(&try core.UnixAddress.init(path), &storage);
+        try testing.expectEqual(@as(posix.sa_family_t, posix.AF.UNIX), storage.family);
+        try testing.expectEqual(@offsetOf(UnixStorage, "path") + path.len + 1, len);
+        if (@hasField(UnixStorage, "len")) try testing.expectEqual(len, storage.len);
+        try testing.expectEqualStrings(path, storage.path[0..path.len]);
+        try testing.expect(std.mem.allEqual(u8, storage.path[path.len..], 0));
+    }
 }
 
 test "a family rotor does not carry, or a length too short, yields null" {

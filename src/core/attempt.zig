@@ -41,6 +41,11 @@ pub const Attempt = struct {
         return done(event.result_of(errno_module.code_of(errno)));
     }
 
+    /// The operation's result for an errno of a connect to a Unix socket (decision 37).
+    pub fn failed_unix_connect(errno: anytype) Attempt {
+        return done(event.result_of(errno_module.unix_connect_code_of(errno)));
+    }
+
     /// The direction an attempt that must wait asks for.
     pub fn filter(attempt: Attempt) Filter {
         assert(attempt.outcome == .wait_read or attempt.outcome == .wait_write);
@@ -52,7 +57,7 @@ pub const Attempt = struct {
 pub fn filter_of(tag: operation.Operation.Tag) Filter {
     return switch (tag) {
         .accept, .receive, .receive_from, .readable => .read,
-        .connect, .send, .send_to => .write,
+        .connect, .connect_unix, .send, .send_to => .write,
         else => unreachable,
     };
 }
@@ -114,6 +119,7 @@ test "an operation waits on the direction its call would block in" {
     try testing.expectEqual(Filter.read, filter_of(.receive_from));
     try testing.expectEqual(Filter.read, filter_of(.readable));
     try testing.expectEqual(Filter.write, filter_of(.connect));
+    try testing.expectEqual(Filter.write, filter_of(.connect_unix));
     try testing.expectEqual(Filter.write, filter_of(.send));
     try testing.expectEqual(Filter.write, filter_of(.send_to));
     const read_wait: Attempt = .{ .outcome = .wait_read };

@@ -14,6 +14,9 @@ Amended on 2026-12-02 by decision 36, which Camilo accepted that day. The row "A
 table: UDP over IPv4 and IPv6 on Linux, through an AF_XDP socket, beside the kernel's UDP socket of
 decision 15.
 
+Amended on 2026-12-23 by decision 37. The row "Unix sockets" joins the table: stream sockets by
+path, on every backend.
+
 ## Context
 
 The proposal: Linux io_uring and macOS kqueue, TCP sockets, regular files with O_DIRECT, timers,
@@ -28,6 +31,7 @@ Accept the proposal, with four additions, two exclusions it did not name, and on
 | area | operations |
 |---|---|
 | TCP | listen, accept (single and multishot), connect, receive (single and multishot with provided buffers), send, shutdown, close |
+| Unix sockets | since 2026-12-23, stream sockets by path: listen and connect. Accept, receive, send, shutdown and close are the TCP row's (`0037-unix-stream-sockets.md`) |
 | regular files | positional read, positional write, `fdatasync`, `fsync`, close; synchronous open, size, preallocate and directory sync |
 | timers | arm, cancel |
 | cancellation | cancel one operation by handle; cancel every operation of one descriptor (`0005-cancellation.md`) |
@@ -77,6 +81,10 @@ TLS, DNS, Windows and process spawning, as proposed, and also:
   `receive_from`, `send_to`, a datagram buffer group, multishot receive, GSO, GRO and ECN are built
   and covered by six conformance scenarios. **Unix sockets are still excluded**, and nothing has
   asked for them.
+
+  **Amended on 2026-12-23 by `0037-unix-stream-sockets.md`: Unix stream sockets are in version
+  one.** Camilo asked for them, and a PostgreSQL client is the first consumer. Unix datagram
+  sockets stay out.
 - **The std.Io adapter** (`0001-interface.md`). The core's numbers come first.
 
   **Noted on 2026-11-11 by `0034-a-package-for-std-io-futures.md`: the adapter stays out of

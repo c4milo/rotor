@@ -43,6 +43,7 @@ pub const Handle = core.Handle;
 pub const LoopId = core.LoopId;
 pub const Message = core.Message;
 pub const Operation = core.Operation;
+pub const UnixAddress = core.UnixAddress;
 /// A task queue with shares on one reactor (decision 30). `reserve_scheduling_group` makes one, and
 /// `NamedSchedulingGroup.group` gives one of the program's named groups.
 pub const SchedulingGroup = core.SchedulingGroup;

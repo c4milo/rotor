@@ -9,6 +9,7 @@
 const std = @import("std");
 const constants = @import("constants.zig");
 const operation = @import("operation.zig");
+const UnixAddress = @import("unix_address.zig").UnixAddress;
 
 const Address = operation.Address;
 const Descriptor = operation.Descriptor;
@@ -28,6 +29,11 @@ pub const SocketError = error{
 /// has the address. `AccessDenied`: only a privileged process may bind the port.
 pub const ListenError = SocketError || error{ AddressInUse, AddressNotAvailable, AccessDenied };
 
+/// `listen_unix` refused. `AddressInUse`: a file is at the path, a socket or not, listening or not.
+/// `FileNotFound`: a directory of the path is missing. `AccessDenied`: this process may not create
+/// the file there.
+pub const UnixListenError = SocketError || error{ AddressInUse, FileNotFound, AccessDenied };
+
 /// `getsockname(2)` refused, or the socket's family is one rotor does not carry.
 pub const AddressError = error{ NotSocket, AddressFamilyUnsupported, Unexpected };
 
@@ -42,6 +48,12 @@ pub const ListenOptions = struct {
     /// picks one for each connection by a hash of the connection's addresses; decision 4 recalls
     /// that macOS does not spread connections across them.
     reuse_port: bool,
+};
+
+/// The options of a listener on a Unix socket. It has no `reuse_port`: one path is one socket.
+pub const UnixListenOptions = struct {
+    /// As `ListenOptions.backlog`. A connect that finds the queue full is refused and does not wait.
+    backlog: u31,
 };
 
 /// Which of a socket's two kernel buffers `set_buffer_bytes` sizes.
@@ -111,9 +123,11 @@ pub const OpenOptions = struct {
 const shared_names = [_][]const u8{
     "SocketError",
     "ListenError",
+    "UnixListenError",
     "AddressError",
     "OptionError",
     "ListenOptions",
+    "UnixListenOptions",
     "SocketBuffer",
     "socket_buffer_bytes_max",
     "BufferError",
@@ -132,6 +146,11 @@ const Signature = struct { name: []const u8, type: type };
 const signatures = [_]Signature{
     .{ .name = "open_socket", .type = fn (Address.Family) SocketError!Descriptor },
     .{ .name = "listen", .type = fn (*const Address, ListenOptions) ListenError!Descriptor },
+    .{ .name = "open_unix_socket", .type = fn () SocketError!Descriptor },
+    .{
+        .name = "listen_unix",
+        .type = fn (*const UnixAddress, UnixListenOptions) UnixListenError!Descriptor,
+    },
     .{ .name = "local_address", .type = fn (Descriptor) AddressError!Address },
     .{ .name = "set_no_delay", .type = fn (Descriptor, bool) OptionError!void },
     .{ .name = "close_now", .type = fn (Descriptor) void },
