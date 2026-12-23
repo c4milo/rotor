@@ -54,14 +54,29 @@ pub fn open_socket(family: Address.Family) SocketError!Descriptor {
 /// The three settings a socket needs before the loop may use it, for a socket `accept(2)`
 /// returned: macOS has no `accept4`, so the loop's accept path calls this (decision 12, point 8).
 /// SO_NOSIGPIPE goes first, so a descriptor that is no socket is refused before its flags change.
+/// macOS refuses every setsockopt with EINVAL once both directions of a socket are shut
+/// (`sosetoptlock` in bsd/kern/uipc_socket.c). A Unix socket is in that state from the moment its
+/// client closes, also before the accept, and its bytes still wait to be read (decision 37). Such a
+/// socket is ready when it inherited SO_NOSIGPIPE from its listener, as from each of rotor's.
 /// F_SETFL replaces the status flags, which drops an O_ASYNC inherited from the listener, and
 /// F_SETFD replaces the descriptor flags, which a descriptor just accepted has none of.
 pub fn prepare_accepted(descriptor: Descriptor) OptionError!void {
     assert(descriptor >= 0);
-    try set_option(descriptor, c.SOL.SOCKET, c.SO.NOSIGPIPE, true);
+    set_option(descriptor, c.SOL.SOCKET, c.SO.NOSIGPIPE, true) catch |err| {
+        if (!raises_no_sigpipe(descriptor)) return err;
+    };
     const nonblocking: c.O = .{ .NONBLOCK = true };
     try set_flags(descriptor, c.F.SETFL, @bitCast(nonblocking));
     try set_flags(descriptor, c.F.SETFD, c.FD_CLOEXEC);
+}
+
+/// Whether SO_NOSIGPIPE is set. A descriptor that is no socket answers false.
+fn raises_no_sigpipe(descriptor: Descriptor) bool {
+    assert(descriptor >= 0);
+    var value: c_int = 0;
+    var len: c.socklen_t = @sizeOf(c_int);
+    const rc = c.getsockopt(descriptor, c.SOL.SOCKET, c.SO.NOSIGPIPE, &value, &len);
+    return posix.errno(rc) == .SUCCESS and value != 0;
 }
 
 /// socket with its three settings, SO_REUSEADDR, SO_REUSEPORT when asked, bind, listen.

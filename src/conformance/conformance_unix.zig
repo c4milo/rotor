@@ -104,6 +104,40 @@ test "a Unix socket: connect, accept, bytes both ways, and the end of the stream
     try testing.expectEqual(@as(u32, 0), try (try Harness.find(events[0..2], 6)).outcome());
 }
 
+test "an accept takes a client that sent its bytes and closed first, and those bytes arrive" {
+    if (conformance.unsupported()) return error.SkipZigTest;
+    var harness: Harness = undefined;
+    try harness.init(0, null);
+    defer harness.deinit();
+    const listener = try Listener.open(0, backlog);
+    defer listener.close();
+    const client = try sync.open_unix_socket();
+    var events: [1]Event = undefined;
+    for ([_]Operation{
+        Operation.connect_unix(1, client, &listener.address), Operation.send(2, client, "bye"),
+        Operation.close(3, client),
+    }) |operation| {
+        try harness.submit(&.{operation}, &.{});
+        try harness.collect(&events);
+        _ = try events[0].outcome();
+    }
+
+    try harness.submit(&.{Operation.accept(4, listener.descriptor)}, &.{});
+    try harness.collect(&events);
+    const server: core.Descriptor = @intCast(try events[0].outcome());
+    defer sync.close_now(server);
+    var bytes: [8]u8 = undefined;
+    for ([_][]const u8{ "bye", "" }) |expected| {
+        try harness.submit(&.{Operation.receive(5, server, &bytes)}, &.{});
+        try harness.collect(&events);
+        try testing.expectEqualStrings(expected, bytes[0..try events[0].outcome()]);
+    }
+    // A SIGPIPE here would end the process.
+    try harness.submit(&.{Operation.send(6, server, "late")}, &.{});
+    try harness.collect(&events);
+    try testing.expectError(error.BrokenPipe, events[0].outcome());
+}
+
 /// More bytes than the buffers of a socket hold on any host of the suite, so the sender waits for
 /// the receiver many times. It is static because a thread's stack is no place for it.
 const stream_bytes = 4 * 1024 * 1024;

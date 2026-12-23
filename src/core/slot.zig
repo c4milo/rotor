@@ -33,9 +33,9 @@ const reserved_bytes = 2;
 pub const Slot = extern struct {
     /// The caller's value, copied into every event of the operation.
     user_data: u64 align(constants.slot_bytes),
-    /// The buffer's address. For `connect`, the address of the `Address`, and for
-    /// `connect_unix`, of the `UnixAddress`. For `post`, the message's payload. For a repeating `timer`, the deadline it last fired for, which the
-    /// next one is measured from (decision 14).
+    /// The buffer's address. For `connect`, the address of the `Address`, and for `connect_unix`, of
+    /// the `UnixAddress`. For `post`, the message's payload. For a repeating `timer`, the deadline it
+    /// last fired for, which the next one is measured from (decision 14).
     buffer: u64,
     /// The file offset of a `read` or a `write`. For a `timer`, its delay in nanoseconds. For a
     /// `send_to`, the address of its `datagram.Outbound`.

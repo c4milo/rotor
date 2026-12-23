@@ -202,8 +202,9 @@ The rules every caller relies on (decision 5):
 2. `cancel(handle)` is a request. The answer is the operation's final event: `Canceled` when
    nothing was transferred, or the bytes that moved.
 3. From `submit` to the final event, the buffer an operation names belongs to the loop: do not read,
-   write, reuse or free it. This covers the `Address` a `connect` names, the
-   `UnixAddress` a `connect_unix` names and the `Outbound` a `send_to` names. Provided buffers change hands differently (below).
+   write, reuse or free it. This covers the `Address` a `connect` names, the `UnixAddress` a
+   `connect_unix` names and the `Outbound` a `send_to` names. Provided buffers change hands
+   differently (below).
 4. `timeout_ns` on an operation is a deadline the loop enforces by cancelling it; the final event
    then says `Timeout`.
 5. Timers live in the loop and cost no descriptor. `timer{ .after_ns, .repeat_ns }`: one event, or
@@ -241,8 +242,8 @@ Every `Operation` has `user_data`, an optional `timeout_ns`, `descriptor_registe
 
 Descriptors come from `rotor.sync`, which makes the calls a loop does not: `open_socket`,
 `listen(&address, .{ .backlog, .reuse_port })`, `open_datagram(family, bind_to, .{})`,
-`open_unix_socket`, `listen_unix(&address, .{ .backlog })`, `local_address`, `set_no_delay`, `set_buffer_bytes`, `close_now`, and for files
-`open_file`, `file_size`, `set_file_size`, `sync_directory`. `Address` is rotor's own type,
+`open_unix_socket`, `listen_unix(&address, .{ .backlog })`, `local_address`, `set_no_delay`,
+`set_buffer_bytes`, `close_now`, and for files `open_file`, `file_size`, `set_file_size`, `sync_directory`. `Address` is rotor's own type,
 IPv4 or IPv6 with a port and a scope id; no kernel type is part of the surface.
 
 #### Unix sockets
@@ -275,9 +276,13 @@ A connect never waits for the listener. It ends with 0, or with one of these:
 | `would_block` | on Linux, a listener whose queue of connections is full: connect again later |
 | `access_denied` | a socket this process may not write to, or a directory it may not search |
 
+A file that is no socket is `connection_refused` on Linux and `unexpected` on macOS.
+
 The listener's file is the program's. `listen_unix` answers `AddressInUse` for any file at the path,
 one that a dead server left included, and the close of a listener leaves the file. rotor removes
-neither. The file's permissions, which say who may connect, are what the process's umask leaves.
+neither. The file's permissions, which say who may connect, are what the process's umask leaves. To
+limit who may connect, put the file in a directory that only those users may search. A `chmod` after
+`listen_unix` leaves a moment in which others can connect.
 
 #### Socket buffer sizes
 

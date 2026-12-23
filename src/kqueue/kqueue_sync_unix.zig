@@ -2,6 +2,7 @@
 //! listener on a path. The rest of a Unix socket's life is a TCP socket's: `accept`, `receive`,
 //! `send`, `shutdown` and `close` take either.
 const std = @import("std");
+const builtin = @import("builtin");
 const assert = std.debug.assert;
 const c = std.c;
 const posix = std.posix;
@@ -63,4 +64,30 @@ test "every bind errno maps to its named error, any other to Unexpected, on ever
         .{ .ADDRINUSE, error.AddressInUse }, .{ .NOENT, error.FileNotFound },
         .{ .ACCES, error.AccessDenied },     .{ .NOTDIR, error.Unexpected },
     }) |case| try testing.expectEqual(case[1], bind_error(case[0]));
+}
+
+test "an accepted socket whose client is gone takes its settings, though macOS refuses an option" {
+    if (!builtin.os.tag.isDarwin()) return error.SkipZigTest;
+    const path = "/tmp/rotor_kqueue_orphan.sock";
+    _ = c.unlink(path);
+    defer _ = c.unlink(path);
+    const address = try UnixAddress.init(path);
+    const listener = try listen_unix(&address, .{ .backlog = 1 });
+    defer sync_socket.close_now(listener);
+    var storage: kqueue_address.UnixStorage = undefined;
+    const len = kqueue_address.unix_to_kernel(&address, &storage);
+    const client = try open_unix_socket();
+    const connect_errno = posix.errno(c.connect(client, @ptrCast(&storage), len));
+    sync_socket.close_now(client);
+    try testing.expectEqual(posix.E.SUCCESS, connect_errno);
+
+    const accepted = c.accept(listener, null, null);
+    try testing.expectEqual(posix.E.SUCCESS, posix.errno(accepted));
+    defer sync_socket.close_now(accepted);
+    // The refusal `prepare_accepted` has to live with. Without it this test shows nothing.
+    const refusal = sync_socket.set_option(accepted, c.SOL.SOCKET, c.SO.NOSIGPIPE, true);
+    try testing.expectError(error.Unexpected, refusal);
+    try sync_socket.prepare_accepted(accepted);
+    const flags = c.fcntl(accepted, c.F.GETFD, @as(c_int, 0));
+    try testing.expect(flags & c.FD_CLOEXEC != 0);
 }
