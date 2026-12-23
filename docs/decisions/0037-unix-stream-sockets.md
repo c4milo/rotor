@@ -1,7 +1,7 @@
 # 37. Unix stream sockets
 
-Status: **built, for review.** Camilo asked for Unix sockets on 2026-12-23. He has not yet ruled on
-the shape below. "What needs a ruling" lists the choices that are his.
+Status: **built, for review.** Camilo asked for Unix sockets on 2026-12-23. Camilo has not yet ruled
+on the shape below. "What needs a ruling" lists the open choices.
 
 ## Why this extends decision 2
 
@@ -110,7 +110,7 @@ way. The io_uring reap does not retry this EAGAIN, because 16 retries in a row f
 ## How it is checked
 
 - `src/conformance/conformance_unix.zig` runs on each backend: bytes both ways and the end of the
-  stream; 4 MiB each way through full buffers; no file, a stale file and a taken path; a full queue;
+  stream; a client that sent and closed before the accept; 4 MiB each way through full buffers; no file, a stale file and a taken path; a full queue;
   four paths in one batch; and the longest path.
 - Unit tests cover the path's limits, the kernel's form of it on each system, and each errno map.
   EACCES is checked there alone, because root ignores permissions and the Linux gate runs as root.

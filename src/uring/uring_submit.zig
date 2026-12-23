@@ -25,8 +25,8 @@ const Slot = core.Slot;
 
 /// What `prepare` needs beside the slot, because the slot cannot hold it.
 pub const Extra = struct {
-    /// For `connect` and `connect_unix`: where the address sits in the kernel's form, and its length. The kernel
-    /// reads it while `io_uring_enter` runs (recalled; the conformance suite connects with
+    /// For `connect` and `connect_unix`: where the address sits in the kernel's form, and its
+    /// length. The kernel reads it while `io_uring_enter` runs (recalled; the conformance suite connects with
     /// storage it reuses after the call), so the storage lives until `enter` returns.
     address: u64 = 0,
     address_len: u32 = 0,

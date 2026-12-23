@@ -544,6 +544,13 @@ calls change nothing. The backend still makes all three, because the caller may 
 listener it opened some other way. Dropping the two calls for a listener the loop can prove it
 prepared is a measured optimisation for later, not a default.
 
+Amended on 2026-12-23 with decision 37: macOS refuses every `setsockopt` with EINVAL once both
+directions of a socket are shut (`sosetoptlock` in xnu's `bsd/kern/uipc_socket.c`). A Unix socket is
+in that state as soon as its client closes, also when the listener has not accepted it yet. The
+accept then ended with `unexpected`, and the bytes the client sent were lost. Now the backend reads
+`SO_NOSIGPIPE` back after a refusal, and keeps the socket when it inherited the option. A socket
+from a listener without the option is still refused, because a send on it could end the process.
+
 ## 9. Registered descriptors are a table in the loop
 
 kqueue has nothing to register a descriptor with. The loop copies the list
