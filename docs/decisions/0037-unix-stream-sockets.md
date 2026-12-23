@@ -1,7 +1,7 @@
 # 37. Unix stream sockets
 
-Status: **built, for review.** Camilo asked for Unix sockets on 2026-12-23. Camilo has not yet ruled
-on the shape below. "What needs a ruling" lists the open choices.
+Status: **accepted and built** on 2026-12-23. Camilo asked for Unix sockets that day, and accepted
+the choices under "Rulings" when he asked for the merge.
 
 ## Why this extends decision 2
 
@@ -101,7 +101,9 @@ way. The io_uring reap does not retry this EAGAIN, because 16 retries in a row f
 - **Who the peer is**: `SO_PEERCRED` on Linux and `getpeereid` on macOS. A client could check the
   user of the server it reached. The PostgreSQL client said that it is useful and not urgent.
 
-## What needs a ruling
+## Rulings, 2026-12-23
+
+Camilo accepted three choices that `CLAUDE.md` leaves to him:
 
 1. The kind `connect_unix`, which changes every backend and every twin.
 2. The 136 bytes of `Tables`.

@@ -451,7 +451,7 @@ comptime {
 /// The size of `Tables` with no shuffle: the build of a program, and of every benchmark. Decision
 /// 36 added two kinds, `readable` and `transmit`, and `Statistics` keeps 136 B for each: a sampled
 /// count and its latency buckets. Camilo accepted the 272 B on 2026-12-02. Decision 37
-/// added `connect_unix`, and its 136 B.
+/// added `connect_unix` and its 136 B, which he accepted on 2026-12-23.
 const tables_bytes = 2712;
 
 /// What a cancelled operation's final event says: `timeout` when the loop cancelled it for its
