@@ -217,6 +217,26 @@ epoll and kqueue do. The slot ends with `finish_local`, so it is over before a c
 
 `src/uring/uring_loop_shutdown_test.zig` holds the tests.
 
+### Amendment of 2026-12-23: the ring holds at least the two entries of a close
+
+The two entries of a `close` are hard-linked, so one enter must submit both. The flush kept a close
+queued until the ring had room for two. A ring of one entry never has that room. So the close never
+ended, and the flush stops at the first operation without room, so each operation behind it waited
+too. A loop with `operations` of 1 got such a ring by default, and so did one with `entries` of 1.
+kqueue and epoll have no such ring, and a close ended there.
+
+`Loop.entries_of` now gives a ring of at least `constants.entries_min`, 2 entries. Options that name
+1 stay valid. Such a loop needs memory for one more address and one more message.
+
+- **Alternatives.** `init` could refuse 1, but then the default of a loop with one operation would
+  need the same rule, and programs that work today would halt. The flush could submit the cancel in
+  one tick and the close in the next, but the slot would need a state for a close that is half
+  submitted.
+- **Not covered.** An operation that takes more than two entries would need a larger least size. No
+  operation takes more today.
+
+The conformance suite closes a socket on both loops, on every backend.
+
 ## 6. A connect's address is converted into storage that lives until the enter returns
 
 The caller passes `core.Address`, rotor's own type, and the kernel wants its own structure. The

@@ -144,6 +144,37 @@ test "a close ends the receive in flight for its descriptor with canceled, then 
     try testing.expectEqual(@as(u32, 0), try events[1].outcome());
 }
 
+/// The most rounds the test below ticks before it gives up: with a 10 ms wait each, half a second.
+const small_loop_rounds_max = 50;
+
+/// Closes a socket on a loop of `options`, then runs a no-op on the same loop.
+fn close_on_small_loop(comptime options: conformance.Loop.Options) !void {
+    var memory: [conformance.Loop.memory_bytes(&options)]u8 align(core.layout.memory_alignment) = undefined;
+    var loop: conformance.Loop = undefined;
+    try loop.init(&memory, &options);
+    defer loop.deinit();
+    defer conformance.end_in_flight(&loop);
+    const listener = try tcp.Listener.open();
+
+    const work = [_]Operation{ Operation.close(1, listener.descriptor), .{ .user_data = 2, .kind = .nop } };
+    for (work) |operation| {
+        try testing.expectEqual(@as(usize, 1), loop.submit(&.{operation}, &.{}));
+        var events: [1]Event = undefined;
+        var round: u32 = 0;
+        while (round < small_loop_rounds_max) : (round += 1) {
+            if (try loop.tick(&events, conformance.collect_wait_ns) == 1) break;
+        } else return error.EventsMissing;
+        try testing.expectEqual(operation.user_data, events[0].user_data);
+        try testing.expectEqual(@as(u32, 0), try events[0].outcome());
+    }
+}
+
+test "a close ends on the smallest loop, and on the smallest submission ring" {
+    if (conformance.unsupported()) return error.SkipZigTest;
+    try close_on_small_loop(.{ .operations = 1 });
+    try close_on_small_loop(.{ .operations = 4, .entries = 1 });
+}
+
 test "two receives waiting on one socket both complete, and between them get every byte once" {
     if (conformance.unsupported()) return error.SkipZigTest;
     var harness: Harness = undefined;

@@ -456,7 +456,8 @@ const no_room_rounds = 16;
 
 test "a tick with no room for the wait timer waits for the completion that ends its wait" {
     if (builtin.os.tag != .linux) return error.SkipZigTest;
-    // One entry: the timeout fills the submission ring, so the enter carries the tick's bound.
+    // Two entries: a no-op that posts no completion and the timeout fill the submission ring, so the
+    // enter carries the tick's bound.
     var memory: [Loop.memory_bytes(&.{ .operations = 1 })]u8 align(core.layout.memory_alignment) = undefined;
     var loop: Loop = undefined;
     try loop.init(&memory, &.{ .operations = 1 });
@@ -465,6 +466,10 @@ test "a tick with no room for the wait timer waits for the completion that ends 
     const timeout_ns = 2 * core.constants.ns_per_ms;
     const timeout: linux.kernel_timespec = .{ .sec = 0, .nsec = timeout_ns };
     for (0..no_room_rounds) |_| {
+        const filler = loop.ring.get_sqe().?;
+        filler.prep_nop();
+        filler.flags |= linux.IOSQE_CQE_SKIP_SUCCESS;
+        filler.user_data = constants.user_data_cancel;
         const sqe = loop.ring.get_sqe().?;
         sqe.prep_timeout(&timeout, 0, 0);
         sqe.user_data = constants.user_data_cancel;

@@ -130,10 +130,10 @@ pub const Loop = struct {
     pub const Options = @import("uring_options.zig").Options;
 
     /// The submission ring entries `options` asks for: its own, or the default derived from
-    /// `operations` when it names none.
+    /// `operations` when it names none, and at least the two that a `close` takes.
     pub fn entries_of(options: *const Options) u16 {
-        if (options.entries != 0) return options.entries;
-        const wanted: u32 = @min(options.operations, constants.entries_max);
+        if (options.entries != 0) return @max(options.entries, constants.entries_min);
+        const wanted = std.math.clamp(options.operations, constants.entries_min, constants.entries_max);
         return @intCast(std.math.ceilPowerOfTwoAssert(u32, wanted));
     }
 
