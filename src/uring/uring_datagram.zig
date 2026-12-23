@@ -45,6 +45,15 @@ pub const Message = extern struct {
     control: [control_bytes_max]u8 align(@alignOf(linux.cmsghdr)),
 };
 
+/// The scratch of one submission entry: a datagram operation's message, or the address of a
+/// `connect_unix` (decision 37). One entry is one operation, so it needs one of the two.
+pub const Scratch = extern union { message: Message, unix_address: address_module.UnixStorage };
+
+comptime {
+    // The Unix address costs a loop no memory.
+    assert(@sizeOf(Scratch) == @sizeOf(Message));
+}
+
 /// Fills `message` for a receive and points `sqe` at it. Only the two lengths are read by the
 /// kernel: it writes the name and the control block into the provided buffer, not through these.
 pub fn prepare_receive(

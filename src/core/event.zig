@@ -54,6 +54,11 @@ pub const Code = enum(u8) {
     /// The backend's kernel cannot do what the operation asked for. macOS answers it for a
     /// segmented send, because it has no UDP segmentation (decision 15).
     unsupported,
+    /// ENOENT: a connect to a Unix socket found no file at the path (decision 37).
+    file_not_found,
+    /// EACCES: this process may not write to the Unix socket, or may not search a directory of its
+    /// path (decision 37).
+    access_denied,
 };
 
 /// `Code` as a Zig error set, one error per code.
@@ -77,6 +82,8 @@ pub const Error = error{
     LoopNotFound,
     MessageTooLong,
     Unsupported,
+    FileNotFound,
+    AccessDenied,
     Unexpected,
 };
 
@@ -183,6 +190,8 @@ pub fn error_of(code: Code) Error {
         .loop_not_found => error.LoopNotFound,
         .message_too_long => error.MessageTooLong,
         .unsupported => error.Unsupported,
+        .file_not_found => error.FileNotFound,
+        .access_denied => error.AccessDenied,
         .unexpected => error.Unexpected,
     };
 }
@@ -241,6 +250,7 @@ test "the codes keep their published values" {
         .connection_timed_out, .broken_pipe,      .not_connected,      .network_unreachable,
         .input_output,         .no_space_left,    .buffers_exhausted,  .mailbox_full,
         .loop_not_found,       .unexpected,       .message_too_long,   .unsupported,
+        .file_not_found,       .access_denied,
     };
     try testing.expectEqual(@typeInfo(Code).@"enum".fields.len, published.len);
     for (published, 1..) |code, value| try testing.expectEqual(value, @intFromEnum(code));

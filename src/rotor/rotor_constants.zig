@@ -54,6 +54,7 @@ pub const buffer_ring_alignment = core.constants.buffer_ring_alignment;
 pub const buffer_ring_entry_bytes = core.constants.buffer_ring_entry_bytes;
 pub const interrupt_retries_max = core.constants.interrupt_retries_max;
 pub const socket_buffer_bytes_max = core.constants.socket_buffer_bytes_max;
+pub const unix_path_bytes_max = core.constants.unix_path_bytes_max;
 pub const errno_max = core.constants.errno_max;
 pub const segments_max = core.constants.segments_max;
 pub const coalesced_segments_max = core.constants.coalesced_segments_max;

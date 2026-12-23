@@ -8,6 +8,7 @@ pub const datagram = @import("linux_shared_datagram.zig");
 pub const group = @import("linux_shared_group.zig");
 pub const sync_file = @import("linux_shared_sync_file.zig");
 pub const sync_socket = @import("linux_shared_sync_socket.zig");
+pub const sync_unix = @import("linux_shared_sync_unix.zig");
 pub const testing = @import("linux_shared_testing.zig");
 pub const transmit = @import("linux_shared_transmit.zig");
 
@@ -19,6 +20,7 @@ test {
     _ = sync_file;
     _ = sync_socket;
     _ = @import("linux_shared_sync_socket_test.zig");
+    _ = sync_unix;
     _ = testing;
     _ = transmit;
 }

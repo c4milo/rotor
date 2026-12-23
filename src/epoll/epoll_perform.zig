@@ -41,6 +41,7 @@ pub fn attempt(loop: *Loop, slot: *Slot) Attempt {
     return switch (slot.tag) {
         .accept => attempt_accept(slot),
         .connect => attempt_connect(slot),
+        .connect_unix => attempt_connect_unix(slot),
         .receive => attempt_receive(loop, slot),
         .send => attempt_send(slot),
         .shutdown => attempt_shutdown(slot),
@@ -133,6 +134,20 @@ fn attempt_connect(slot: *Slot) Attempt {
         // Waiting would never end it, so it is the operation's result.
         .AGAIN => Attempt.done(core.event.result_of(.system_resources)),
         else => |errno| Attempt.failed(errno),
+    };
+}
+
+/// A connect to a Unix socket is one call, which Linux ends at once with an answer (decision 37).
+/// Only a full queue of connections would make it wait, and a socket that does not block gets EAGAIN
+/// then. So nothing here waits for readiness, which Linux reports for a socket that is not connected.
+fn attempt_connect_unix(slot: *const Slot) Attempt {
+    var storage: address_module.UnixStorage = undefined;
+    const len = address_module.unix_to_kernel(slot.unix_address(), &storage);
+    return switch (linux.errno(linux.connect(slot.descriptor, @ptrCast(&storage), len))) {
+        .SUCCESS => Attempt.done(0),
+        // Linux interrupts only a connect that waits, on a socket the caller opened to block.
+        .INTR => Attempt.interrupted,
+        else => |errno| Attempt.failed_unix_connect(errno),
     };
 }
 

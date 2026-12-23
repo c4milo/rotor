@@ -85,6 +85,25 @@ pub fn datagram_code_of(errno: anytype) event_module.Code {
     };
 }
 
+/// The code a failed connect to a Unix socket carries (decision 37). Three errnos have a meaning of
+/// their own there, and the first is one a readiness backend keeps to itself on every other call.
+/// Every other errno means what it means for any call, so `code_of` answers it: a path with no
+/// socket that listens is ECONNREFUSED.
+pub fn unix_connect_code_of(errno: anytype) event_module.Code {
+    return switch (errno) {
+        // Linux: the listener's queue of connections is full, and the socket does not block
+        // (`unix_stream_connect` in net/unix/af_unix.c). No connect is in progress, and Linux
+        // reports the socket writable, so a wait for readiness would end at once.
+        .AGAIN => .would_block,
+        // No file at the path (unix(7), connect(2)).
+        .NOENT => .file_not_found,
+        // No write permission on the socket, or no search permission on a directory of the path
+        // (connect(2)).
+        .ACCES => .access_denied,
+        else => code_of(errno),
+    };
+}
+
 const testing = std.testing;
 
 const Row = struct { errno: E, code: event_module.Code };
@@ -166,4 +185,26 @@ test "the datagram map reads a Linux errno on a macOS build, as the epoll backen
     try testing.expectEqual(event_module.Code.message_too_long, datagram_code_of(LinuxE.MSGSIZE));
     try testing.expectEqual(event_module.Code.not_connected, datagram_code_of(LinuxE.DESTADDRREQ));
     try testing.expectEqual(event_module.Code.broken_pipe, datagram_code_of(LinuxE.PIPE));
+}
+
+/// The errnos of a connect to a Unix socket: its own three, and two that mean what they always do.
+const unix_connect_rows = [_]Row{
+    .{ .errno = .AGAIN, .code = .would_block },
+    .{ .errno = .NOENT, .code = .file_not_found },
+    .{ .errno = .ACCES, .code = .access_denied },
+    .{ .errno = .CONNREFUSED, .code = .connection_refused },
+    .{ .errno = .PROTOTYPE, .code = .unexpected },
+};
+
+test "a connect to a Unix socket names a missing path, a refused one and a full queue" {
+    const LinuxE = std.os.linux.E;
+    for (unix_connect_rows) |row| try testing.expectEqual(row.code, unix_connect_code_of(row.errno));
+    for (rows) |row| try testing.expectEqual(row.code, unix_connect_code_of(row.errno));
+    // The epoll backend hands it Linux's own type, which is another type on a macOS build.
+    try testing.expectEqual(event_module.Code.would_block, unix_connect_code_of(LinuxE.AGAIN));
+    try testing.expectEqual(event_module.Code.file_not_found, unix_connect_code_of(LinuxE.NOENT));
+    try testing.expectEqual(event_module.Code.access_denied, unix_connect_code_of(LinuxE.ACCES));
+    // Only this map names the two paths' errnos: any other call answers `unexpected` for them.
+    try testing.expectEqual(event_module.Code.unexpected, code_of(E.NOENT));
+    try testing.expectEqual(event_module.Code.unexpected, code_of(E.ACCES));
 }

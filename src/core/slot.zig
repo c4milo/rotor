@@ -20,6 +20,7 @@ const Address = operation_module.Address;
 const LoopId = operation_module.LoopId;
 const Message = operation_module.Message;
 const Outbound = @import("datagram.zig").Outbound;
+const UnixAddress = @import("unix_address.zig").UnixAddress;
 
 /// `heap_position` of a slot that has no entry in the timer heap.
 pub const heap_position_none: u32 = std.math.maxInt(u32);
@@ -32,8 +33,8 @@ const reserved_bytes = 2;
 pub const Slot = extern struct {
     /// The caller's value, copied into every event of the operation.
     user_data: u64 align(constants.slot_bytes),
-    /// The buffer's address. For `connect`, the address of the `Address`. For `post`, the
-    /// message's payload. For a repeating `timer`, the deadline it last fired for, which the
+    /// The buffer's address. For `connect`, the address of the `Address`, and for
+    /// `connect_unix`, of the `UnixAddress`. For `post`, the message's payload. For a repeating `timer`, the deadline it last fired for, which the
     /// next one is measured from (decision 14).
     buffer: u64,
     /// The file offset of a `read` or a `write`. For a `timer`, its delay in nanoseconds. For a
@@ -135,6 +136,10 @@ pub const Slot = extern struct {
                 slot.descriptor = connect.socket;
                 slot.buffer = @intFromPtr(connect.address);
             },
+            .connect_unix => |connect| {
+                slot.descriptor = connect.socket;
+                slot.buffer = @intFromPtr(connect.address);
+            },
             .receive => |receive| slot.fill_receive(receive),
             .send => |send| {
                 slot.fill_transfer(send.socket, send.buffer.bytes, send.buffer.registered);
@@ -233,6 +238,13 @@ pub const Slot = extern struct {
         return @ptrFromInt(slot.buffer);
     }
 
+    /// The path a `connect_unix` names, which `fill` put in `buffer`.
+    pub fn unix_address(slot: *const Slot) *const UnixAddress {
+        assert(slot.tag == .connect_unix);
+        assert(slot.buffer != 0);
+        return @ptrFromInt(slot.buffer);
+    }
+
     /// The outbound block a `send_to` names, which `fill` put in `offset`.
     pub fn outbound(slot: *const Slot) *const Outbound {
         assert(slot.tag == .send_to);
@@ -300,11 +312,17 @@ test "fill flattens a read: descriptor, buffer, length, offset, deadline, regist
     try testing.expectEqual(constants.generation_first, slot.generation);
 }
 
-test "the accessors read back what fill put in a connect, a datagram send and a post" {
+test "the accessors read back what fill put in the two connects, a datagram send and a post" {
     const address = Address.ipv4(.{ 127, 0, 0, 1 }, 9);
     var slot = claimed();
     slot.fill(&Operation.connect(1, 3, &address));
     try testing.expectEqual(&address, slot.address());
+
+    const unix_path = try UnixAddress.init("/run/server.sock");
+    slot = claimed();
+    slot.fill(&Operation.connect_unix(4, 3, &unix_path));
+    try testing.expectEqual(&unix_path, slot.unix_address());
+    try testing.expectEqual(@as(i32, 3), slot.descriptor);
 
     var bytes = [_]u8{0} ** 8;
     const out: Outbound = .{

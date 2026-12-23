@@ -12,6 +12,7 @@ const assert_class_a = @import("assertion_class.zig").assert_class_a;
 const constants = @import("constants.zig");
 const datagram = @import("datagram.zig");
 const BufferGroup = @import("buffer_group.zig").BufferGroup;
+const UnixAddress = @import("unix_address.zig").UnixAddress;
 
 /// An open file, socket or listener. An integer, so a consumer's deterministic twin of the
 /// surface can hand out indices.
@@ -108,6 +109,8 @@ pub const Operation = struct {
         /// Appended after `fsync`, as it was, with `transmit` (decision 36).
         readable,
         transmit,
+        /// Appended after `transmit`, as it was (decision 37).
+        connect_unix,
     };
 
     pub const Kind = union(Tag) {
@@ -128,6 +131,7 @@ pub const Operation = struct {
         fsync: Fsync,
         readable: Readable,
         transmit: Transmit,
+        connect_unix: ConnectUnix,
     };
 
     /// Result: the accepted socket. With `multishot`, one event flagged `more` per connection
@@ -240,6 +244,15 @@ pub const Operation = struct {
     /// The kqueue backend refuses it with `unsupported`: macOS has no AF_XDP.
     pub const Transmit = struct { socket: Descriptor };
 
+    /// A connect to the Unix stream socket at a path (decision 37). Result: 0. `address` stays the
+    /// loop's until the final event. The socket is one of `sync.open_unix_socket`.
+    ///
+    /// It never waits for the listener. `file_not_found`: no file at the path. `connection_refused`:
+    /// a file, and no socket that listens. `access_denied`: this process may not write to the socket
+    /// or search a directory of the path. A listener whose queue of connections is full refuses with
+    /// `would_block` on Linux and with `connection_refused` on macOS, and the caller tries again.
+    pub const ConnectUnix = struct { socket: Descriptor, address: *const UnixAddress };
+
     /// Bytes the kernel writes. `registered` names the registered buffer that contains `bytes`.
     pub const Buffer = struct { bytes: []u8, registered: ?u16 = null };
 
@@ -259,6 +272,9 @@ pub const Operation = struct {
     }
     pub fn connect(user_data: u64, socket: Descriptor, address: *const Address) Operation {
         return .{ .user_data = user_data, .kind = .{ .connect = .{ .socket = socket, .address = address } } };
+    }
+    pub fn connect_unix(user_data: u64, socket: Descriptor, address: *const UnixAddress) Operation {
+        return .{ .user_data = user_data, .kind = .{ .connect_unix = .{ .socket = socket, .address = address } } };
     }
     /// One receive into `bytes`.
     pub fn receive(user_data: u64, socket: Descriptor, bytes: []u8) Operation {
@@ -329,6 +345,7 @@ pub const Operation = struct {
             .send_to => |kind| kind.socket,
             .readable => |kind| kind.descriptor,
             .transmit => |kind| kind.socket,
+            .connect_unix => |kind| kind.socket,
             .timer, .post, .nop => null,
         };
     }
@@ -379,6 +396,7 @@ pub const Operation = struct {
             .send_to => |kind| assert_send_to(kind),
             .readable => |kind| assert(kind.descriptor >= 0),
             .transmit => |kind| assert(kind.socket >= 0),
+            .connect_unix => |kind| assert(kind.socket >= 0),
         }
     }
 

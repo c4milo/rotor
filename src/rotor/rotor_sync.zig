@@ -2,8 +2,9 @@
 //! Split from `rotor.zig` for the 500-line limit.
 //!
 //! Every call is the uring backend's, which are the same Linux calls the epoll backend makes, except
-//! the three that open a socket: those open it the way the process's backend needs, blocking for
-//! uring, whose ring does the waiting, and not blocking for epoll, whose loop makes each call itself.
+//! the four that open a TCP socket, a listener or a UDP socket. Those open it the way the process's
+//! backend needs: blocking for uring, whose ring does the waiting, and not blocking for epoll, whose
+//! loop makes each call itself.
 const core = @import("core");
 const uring = @import("uring");
 const epoll = @import("epoll");
@@ -16,9 +17,12 @@ const from = uring.sync;
 
 pub const SocketError = from.SocketError;
 pub const ListenError = from.ListenError;
+pub const UnixListenError = from.UnixListenError;
 pub const AddressError = from.AddressError;
 pub const OptionError = from.OptionError;
 pub const ListenOptions = from.ListenOptions;
+pub const UnixListenOptions = from.UnixListenOptions;
+pub const open_unix_socket = from.open_unix_socket;
 pub const local_address = from.local_address;
 pub const set_no_delay = from.set_no_delay;
 pub const close_now = from.close_now;
@@ -50,6 +54,17 @@ pub fn listen(address: *const Address, options: ListenOptions) ListenError!Descr
     return switch (loop_module.chosen()) {
         .uring => uring.sync.listen(address, options),
         .epoll => epoll.sync.listen(address, options),
+    };
+}
+
+/// socket, bind to the path, listen, for the backend this process runs (decision 37).
+pub fn listen_unix(
+    address: *const core.UnixAddress,
+    options: UnixListenOptions,
+) UnixListenError!Descriptor {
+    return switch (loop_module.chosen()) {
+        .uring => uring.sync.listen_unix(address, options),
+        .epoll => epoll.sync.listen_unix(address, options),
     };
 }
 

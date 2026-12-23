@@ -175,6 +175,16 @@ test "a connect names the kernel's form of the address and its length" {
     try testing.expectEqual(@as(u64, 16), sqe.off);
 }
 
+test "a connect to a Unix socket is the same entry, with the path's address and length" {
+    const address = try core.UnixAddress.init("/run/server.sock");
+    const operation = Operation.connect_unix(1, 5, &address);
+    const sqe = prepared(operation, .{ .address = 0x2000, .address_len = 19 });
+    try testing.expectEqual(linux.IORING_OP.CONNECT, sqe.opcode);
+    try testing.expectEqual(@as(i32, 5), sqe.fd);
+    try testing.expectEqual(@as(u64, 0x2000), sqe.addr);
+    try testing.expectEqual(@as(u64, 19), sqe.off);
+}
+
 test "a cancel names its target, and a close's cancel names the descriptor and is hard-linked" {
     var sqe: linux.io_uring_sqe = undefined;
     prepare_cancel(&sqe, test_user_data);

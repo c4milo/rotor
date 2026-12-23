@@ -6,7 +6,7 @@
 //! This file is the surface, and it is the surface of `uring_sync.zig` name for name and type for
 //! type, because the conformance suite calls `backend.sync` on whichever backend the build hands
 //! it (decision 10). An error macOS never produces keeps its place in its set. The calls are in
-//! `kqueue_sync_socket.zig` and `kqueue_sync_file.zig`, each with its tests.
+//! `kqueue_sync_socket.zig`, `kqueue_sync_unix.zig` and `kqueue_sync_file.zig`, each with its tests.
 //!
 //! `prepare_accepted`, which the loop's accept path calls because macOS has no `accept4`
 //! (decision 12, point 8), stays in `kqueue_sync_socket.zig` and off this surface: the loop
@@ -15,14 +15,19 @@ const std = @import("std");
 const core = @import("core");
 const socket_calls = @import("kqueue_sync_socket.zig");
 const file_calls = @import("kqueue_sync_file.zig");
+const unix_calls = @import("kqueue_sync_unix.zig");
 
 pub const SocketError = socket_calls.SocketError;
 pub const ListenError = socket_calls.ListenError;
+pub const UnixListenError = core.sync.UnixListenError;
 pub const AddressError = socket_calls.AddressError;
 pub const OptionError = socket_calls.OptionError;
 pub const ListenOptions = socket_calls.ListenOptions;
+pub const UnixListenOptions = core.sync.UnixListenOptions;
 pub const open_socket = socket_calls.open_socket;
 pub const listen = socket_calls.listen;
+pub const open_unix_socket = unix_calls.open_unix_socket;
+pub const listen_unix = unix_calls.listen_unix;
 pub const local_address = socket_calls.local_address;
 pub const set_no_delay = socket_calls.set_no_delay;
 pub const close_now = socket_calls.close_now;
@@ -50,4 +55,5 @@ comptime {
 test {
     _ = socket_calls;
     _ = file_calls;
+    _ = unix_calls;
 }

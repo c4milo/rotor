@@ -5,6 +5,7 @@
 const std = @import("std");
 const core = @import("core");
 const scenario = @import("scenario.zig");
+const unix = @import("core_scenarios_unix.zig");
 
 fn wait_on_a_negative_descriptor() void {
     const operation = core.Operation.readable(1, -1);
@@ -48,4 +49,4 @@ pub const scenarios = [_]scenario.Scenario{
         .name = "attempt: try a readable whose slot counts two retries",
         .run = attempt_a_readable_whose_slot_counts_two_retries,
     },
-};
+} ++ unix.scenarios;

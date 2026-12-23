@@ -71,6 +71,8 @@ fn run_a_loop() !void {
     if (!std.mem.eql(u8, greeting, buffer[0..received])) return error.WrongBytes;
     _ = try (try next_event(&loop, send_data, &events)).outcome();
 
+    try connect_to_a_path(&loop, &events);
+
     // The timer is cancelled, and its one final event says so.
     loop.cancel(handles[1]);
     try expect_canceled(try next_event(&loop, 2, &events));
@@ -194,6 +196,28 @@ fn receive_into_a_group(loop: *rotor.Loop, pair: Pair, events: []rotor.Event) !v
 fn expect_canceled(event: rotor.Event) !void {
     if (!event.is_final()) return error.NotFinal;
     if (event.outcome()) |_| return error.NotCanceled else |err| if (err != error.Canceled) return err;
+}
+
+/// "Unix sockets": a listener on a path, a connect to it, and the end of both. The program removes
+/// the file, which outlives the listener.
+fn connect_to_a_path(loop: *rotor.Loop, events: []rotor.Event) !void {
+    var path_buffer: [64]u8 = undefined;
+    const path = try std.fmt.bufPrint(&path_buffer, "/tmp/rotor_guide_{x}.sock", .{loop.now_ns()});
+
+    const address = try rotor.UnixAddress.init(path);
+    const listener = try rotor.sync.listen_unix(&address, .{ .backlog = 128 });
+    const client = try rotor.sync.open_unix_socket();
+    const accept = rotor.Operation.accept(accept_data, listener);
+    const connect = rotor.Operation.connect_unix(connect_data, client, &address);
+
+    defer _ = std.posix.system.unlink(address.path());
+    defer rotor.sync.close_now(listener);
+    defer rotor.sync.close_now(client);
+    try submit_one(loop, accept);
+    try submit_one(loop, connect);
+    _ = try (try next_event(loop, connect_data, events)).outcome();
+    const server = try (try next_event(loop, accept_data, events)).outcome();
+    rotor.sync.close_now(@intCast(server));
 }
 
 const Pair = struct { client: rotor.Descriptor, server: rotor.Descriptor };

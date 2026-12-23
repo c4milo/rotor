@@ -35,6 +35,7 @@ pub fn attempt(loop: *Loop, slot: *Slot) Attempt {
     return switch (slot.tag) {
         .accept => attempt_accept(slot),
         .connect => attempt_connect(slot),
+        .connect_unix => attempt_connect_unix(slot),
         .receive => attempt_receive(loop, slot),
         .send => attempt_send(slot),
         .shutdown => attempt_shutdown(slot),
@@ -99,6 +100,21 @@ fn attempt_connect(slot: *Slot) Attempt {
         .INPROGRESS, .INTR => .{ .outcome = .wait_write },
         .ISCONN => Attempt.done(0),
         else => |errno| Attempt.failed(errno),
+    };
+}
+
+/// A connect to a Unix socket (decision 37). macOS answers it at once: 0, or why it refused. An
+/// answer that the connect goes on is served as `attempt_connect` serves it.
+fn attempt_connect_unix(slot: *Slot) Attempt {
+    if (slot.retries != 0) return connect_outcome(slot);
+    slot.retries = 1;
+    var storage: address_module.UnixStorage = undefined;
+    const len = address_module.unix_to_kernel(slot.unix_address(), &storage);
+    const rc = std.c.connect(slot.descriptor, @ptrCast(&storage), len);
+    if (rc == 0) return Attempt.done(0);
+    return switch (posix.errno(rc)) {
+        .INPROGRESS, .INTR => .{ .outcome = .wait_write },
+        else => |errno| Attempt.failed_unix_connect(errno),
     };
 }
 

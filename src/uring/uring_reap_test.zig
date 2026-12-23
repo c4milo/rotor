@@ -130,6 +130,17 @@ test "EAGAIN resubmits without an event, and past the bound the caller hears wou
     try testing.expectEqual(@as(u32, 0), loop.in_flight());
 }
 
+test "a connect to a Unix socket hears EAGAIN and ENOENT at once, by the codes of its own" {
+    var fixture: Fixture = undefined;
+    fixture.init();
+    const address = try core.UnixAddress.init("/run/server.sock");
+    const full = fixture.start(Operation.connect_unix(1, 5, &address));
+    try testing.expectError(error.WouldBlock, fixture.fail(full, .AGAIN).?.outcome());
+    const missing = fixture.start(Operation.connect_unix(2, 5, &address));
+    try testing.expectError(error.FileNotFound, fixture.fail(missing, .NOENT).?.outcome());
+    try testing.expectEqual(@as(u32, 0), fixture.loop.in_flight());
+}
+
 test "a cancel that wins ends the operation with canceled, whichever completion comes first" {
     var fixture: Fixture = undefined;
     fixture.init();

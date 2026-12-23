@@ -2,6 +2,7 @@
 //! assert stays with the constant it pins. `core` may not name `std.time` (tools/lint
 //! determinism), so the time units it needs are declared here.
 const std = @import("std");
+const builtin = @import("builtin");
 
 pub const ns_per_us: u64 = 1_000;
 pub const ns_per_ms: u64 = 1_000 * ns_per_us;
@@ -247,6 +248,11 @@ pub const interrupt_retries_max: u32 = 64;
 /// `setsockopt` takes. It is not a size any kernel grants: each refuses or caps long before it, in
 /// its own way, which is what the call answers and `SizeRefused` reports.
 pub const socket_buffer_bytes_max: u32 = std.math.maxInt(i32);
+
+/// The most bytes the path of a Unix socket holds (decision 37). The kernel's structure has room for
+/// 108 bytes on Linux and 104 on macOS, and one of them is the zero that ends the path. Each backend
+/// asserts that its structure holds this many.
+pub const unix_path_bytes_max: u32 = if (builtin.os.tag == .linux) 107 else 103;
 
 /// The largest errno Linux returns, so the most negative result an operation can have.
 pub const errno_max: u32 = 4095;
