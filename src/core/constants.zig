@@ -294,11 +294,12 @@ test "the hot structure sizes are one cache line and one completion entry" {
 /// already claimed a slot, so the limit is rotor's and is checked before the kernel sees it.
 pub const segments_max: u32 = 64;
 
-/// The most datagrams Linux joins into one coalesced datagram, UDP_GRO's `UDP_GRO_CNT_MAX`. The
-/// figure is recalled from the kernel's source, and no probe reads it. The loop splits a coalesced
-/// datagram into one event per datagram, and the event's segment index holds at most this many
-/// (decision 15, amendment of 2026-11-05).
-pub const coalesced_segments_max: u32 = 64;
+/// The most datagrams of one coalesced datagram that the loop hands over. GRO joins at most 64, a
+/// number recalled from the source of Linux. A program on the same machine can send more at once
+/// with UDP_SEGMENT, and Linux gives them to a socket with UDP_GRO as they were sent: 6.18 takes 128
+/// and refuses 129. The loop splits a coalesced datagram into one event per datagram, and the
+/// event's segment index holds at most this many (decision 15, amendment of 2026-12-26).
+pub const coalesced_segments_max: u32 = 128;
 
 /// The bytes a buffer must hold for a coalesced datagram: the largest one UDP_GRO makes, which
 /// is recalled from the kernel's source as one IP datagram's limit, 65,535 bytes. A socket whose
