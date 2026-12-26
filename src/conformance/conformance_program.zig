@@ -108,12 +108,12 @@ pub const Program = struct {
     /// checks, then one tick of the peer loop.
     pub fn tick(program: *Program) !void {
         const wait_ns = actions.draw_wait(program);
-        const room = actions.draw_room(program);
+        const capacity = actions.draw_capacity(program);
         var polls: [libraries_count]u32 = undefined;
         for (&program.libraries, &polls) |*library, *count| count.* = library.polls;
         const before_ns = program.main.reactor.now_ns();
         program.in_tick = true;
-        const count = program.main.reactor.tick(program.events[0..room], wait_ns);
+        const count = program.main.reactor.tick(program.events[0..capacity], wait_ns);
         program.in_tick = false;
         const handed = try count;
         // A queued task keeps the tick from blocking (decision 27).
@@ -235,7 +235,7 @@ const Sockets = struct {
         errdefer sync.close_now(receiver);
         const sender = try sync.open_datagram(.ipv4, &loopback, .{});
         errdefer sync.close_now(sender);
-        try hear_only(main, receiver, sender);
+        try receive_only(main, receiver, sender);
         return .{ .stream = stream, .receiver = receiver, .sender = sender };
     }
 
@@ -244,7 +244,7 @@ const Sockets = struct {
     /// datagrams sent to that port then reach the 127.0.0.1 socket. A test in another process sent
     /// its datagram to this receiver that way. Then a third socket and the sender each send one
     /// datagram, and the receiver must take the sender's datagram first.
-    fn hear_only(main: *ReactorHarness, receiver: core.Descriptor, sender: core.Descriptor) !void {
+    fn receive_only(main: *ReactorHarness, receiver: core.Descriptor, sender: core.Descriptor) !void {
         const sender_address = try sync.local_address(sender);
         try main.submit(&.{Operation.connect(connect_user_data, receiver, &sender_address)}, &.{});
         var connected: [1]Event = undefined;

@@ -89,8 +89,8 @@ const Bounds = struct {
 
     fn of() Bounds {
         const own = backend.constants.own_entries_max;
-        const room_max = backend.constants.kernel_room_max;
-        const share = core.tick_share.split(constants.fair_events, true, true, own, room_max);
+        const kernel_events_max = backend.constants.kernel_events_max;
+        const share = core.tick_share.split(constants.fair_events, true, true, own, kernel_events_max);
         const places = share.kernel_min - own;
         const mailbox = constants.fair_events - share.lists_max - share.kernel_min;
         const visits = std.math.divCeil(u32, mailbox, core.constants.messages_per_drain) catch unreachable;

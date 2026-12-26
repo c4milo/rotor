@@ -222,9 +222,9 @@ test "holds_messages reads every ring to the receiver, and not the ring from its
 }
 
 /// The drains within which a sender with messages is visited, with `loops` loops and a room of
-/// `room` events (W3, section 3.6): `ceil((L - 2) / ceil(M / 32)) + 1`.
-fn visit_bound(loops: u32, room: u32) u32 {
-    const visits = std.math.divCeil(u32, room, constants.messages_per_drain) catch unreachable;
+/// `capacity` events (W3, section 3.6): `ceil((L - 2) / ceil(M / 32)) + 1`.
+fn visit_bound(loops: u32, capacity: u32) u32 {
+    const visits = std.math.divCeil(u32, capacity, constants.messages_per_drain) catch unreachable;
     return (std.math.divCeil(u32, loops - 2, visits) catch unreachable) + 1;
 }
 
@@ -236,26 +236,26 @@ fn take_none(_: *Inbox, _: LoopId, _: []Event, _: LoopId, _: u32) u32 {
 /// The most events a mailbox reserve holds: a quarter of a batch.
 const reserve_events_max = constants.batch_max / constants.mailbox_share_divisor;
 
-/// Drains `inbox` with a room of `room` events `visit_bound` times. It fails when it did not visit
+/// Drains `inbox` with a room of `capacity` events `visit_bound` times. It fails when it did not visit
 /// a sender that `holds` marks.
-fn expect_visits(inbox: *Inbox, receiver: LoopId, loops: u32, room: u32, holds: []const bool) !void {
+fn expect_visits(inbox: *Inbox, receiver: LoopId, loops: u32, capacity: u32, holds: []const bool) !void {
     var events: [reserve_events_max]Event = undefined;
     var seen: [constants.loops_max]bool = @splat(false);
-    for (0..visit_bound(loops, room)) |_| {
-        const count = inbox.drain_mailboxes(receiver, events[0..room], take_none);
+    for (0..visit_bound(loops, capacity)) |_| {
+        const count = inbox.drain_mailboxes(receiver, events[0..capacity], take_none);
         for (events[0..count]) |message| seen[@intCast(message.result)] = true;
     }
     for (holds[0..loops], seen[0..loops]) |held, visited| try testing.expect(!held or visited);
 }
 
 /// The two rooms of the mailbox reserve the start test drains with: for `N = 10` and `N = 64`.
-const start_rooms = [_]u32{
+const start_capacities = [_]u32{
     @max(1, constants.fair_events_min / constants.mailbox_share_divisor),
     @max(1, 64 / constants.mailbox_share_divisor),
 };
 
-/// One case of the start test: `receiver` drains, from `start`, with a room of `room`.
-fn expect_start(fixture: *TestInbox, receiver: LoopId, start: LoopId, room: u32) !void {
+/// One case of the start test: `receiver` drains, from `start`, with a room of `capacity`.
+fn expect_start(fixture: *TestInbox, receiver: LoopId, start: LoopId, capacity: u32) !void {
     fixture.init();
     var holds: [test_loops]bool = @splat(true);
     holds[receiver] = false;
@@ -263,7 +263,7 @@ fn expect_start(fixture: *TestInbox, receiver: LoopId, start: LoopId, room: u32)
         if (sender != receiver) try fixture.fill(@intCast(sender), receiver, 64);
     }
     fixture.inbox.sender_cursor = start;
-    try expect_visits(&fixture.inbox, receiver, test_loops, room, &holds);
+    try expect_visits(&fixture.inbox, receiver, test_loops, capacity, &holds);
 }
 
 test "from every start, every sender is visited within the bound" {
@@ -272,7 +272,7 @@ test "from every start, every sender is visited within the bound" {
         const receiver: LoopId = @intCast(case / test_loops);
         const start: LoopId = @intCast(case % test_loops);
         if (start == receiver) continue;
-        for (start_rooms) |room| try expect_start(&fixture, receiver, start, room);
+        for (start_capacities) |capacity| try expect_start(&fixture, receiver, start, capacity);
     }
 }
 
@@ -299,7 +299,7 @@ fn property_run(seed: u64) !void {
     const receiver: LoopId = @intCast(random.below(loops));
     inbox.sender_cursor = @intCast(random.below(loops));
     const events_len = random.between(constants.fair_events_min, property_events_max);
-    const room: u32 = @intCast(@max(1, events_len / constants.mailbox_share_divisor));
+    const capacity: u32 = @intCast(@max(1, events_len / constants.mailbox_share_divisor));
     var holds: [property_loops_max]bool = @splat(false);
     for (0..loops) |sender| {
         if (sender == receiver or !random.chance(1, 2)) continue;
@@ -310,7 +310,7 @@ fn property_run(seed: u64) !void {
             try testing.expect(ring.push(.{ .payload = payload, .tag = @intCast(sender) }));
         }
     }
-    try expect_visits(&inbox, receiver, loops, room, &holds);
+    try expect_visits(&inbox, receiver, loops, capacity, &holds);
 }
 
 test "property: every sender with messages is visited within the bound, from any start" {

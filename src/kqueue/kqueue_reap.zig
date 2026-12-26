@@ -50,8 +50,8 @@ pub fn reap(loop: *Loop, readiness: []const Kevent, events: []Event) u32 {
             loop.trigger_armed = false;
             continue;
         };
-        const room = events[produced .. events.len - (readiness.len - position)];
-        produced += serve(loop, @intCast(ready.ident), filter, reported_of(ready), room);
+        const free_events = events[produced .. events.len - (readiness.len - position)];
+        produced += serve(loop, @intCast(ready.ident), filter, reported_of(ready), free_events);
     }
     assert(produced <= events.len);
     return produced;

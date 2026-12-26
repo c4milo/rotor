@@ -253,7 +253,7 @@ var too_many_events: [core.constants.batch_max + 1]core.Event align(@alignOf(cor
     undefined;
 var one_event: [1]core.Event align(@alignOf(core.Event)) = undefined;
 
-fn tick_with_no_room_for_an_event() void {
+fn tick_with_no_space_for_an_event() void {
     loop.init(&memory, &options) catch return;
     scenario.reached_violation();
     _ = loop.tick(&no_events, 0) catch {};
@@ -373,7 +373,7 @@ const scenarios = [_]scenario.Scenario{
     .{ .name = "buffers: release a group in use", .run = release_a_group_in_use },
     .{ .name = "buffers: release a group never provided", .run = release_a_group_never_provided },
     .{ .name = "buffers: provide a group never reserved", .run = provide_a_group_never_reserved },
-    .{ .name = "tick: tick with no room for an event", .run = tick_with_no_room_for_an_event },
+    .{ .name = "tick: tick with no room for an event", .run = tick_with_no_space_for_an_event },
     .{
         .name = "tick: tick with more events than a batch",
         .run = tick_with_more_events_than_a_batch,

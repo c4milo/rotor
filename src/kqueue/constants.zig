@@ -33,7 +33,7 @@ pub const own_entries_max: u32 = 3;
 
 /// The most places one kernel answer takes in a tick, which caps the kernel's reserve of W3: the
 /// readiness array of one `kevent` call.
-pub const kernel_room_max: u32 = readiness_max;
+pub const kernel_events_max: u32 = readiness_max;
 
 comptime {
     const assert = std.debug.assert;

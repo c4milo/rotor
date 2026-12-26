@@ -130,10 +130,10 @@ test "a kept choice is what every later ask gets, whatever the kernel would say 
     // Asking the kernel again could split one process's loops and sockets between two backends if
     // its answer changed, as a seccomp filter installed later would change it. So the answer kept
     // is the answer. Planted here as the opposite of what this kernel says, then restored.
-    const kernel_says = chosen();
-    const planted: Tag = if (kernel_says == .uring) .epoll else .uring;
+    const kernel_choice = chosen();
+    const planted: Tag = if (kernel_choice == .uring) .epoll else .uring;
     choice.plant(@intFromEnum(planted));
-    defer choice.plant(@intFromEnum(kernel_says));
+    defer choice.plant(@intFromEnum(kernel_choice));
     try testing.expectEqual(planted, chosen());
     try testing.expectEqual(planted, chosen());
 }
@@ -205,9 +205,9 @@ test "a process that requires epoll before anything asks runs epoll, even where 
     // put back is `uring`: there this test shows the process running epoll although the kernel
     // gives a ring. Under the default seccomp profile the kernel refuses one, and the process would
     // run epoll without the requirement.
-    const kernel_says = chosen();
+    const kernel_choice = chosen();
     choice.plant(choice.undecided);
-    defer choice.plant(@intFromEnum(kernel_says));
+    defer choice.plant(@intFromEnum(kernel_choice));
     try require(.epoll);
     try testing.expectEqual(Tag.epoll, chosen());
 
@@ -229,10 +229,10 @@ test "requiring io_uring where the kernel refuses a ring is an error, with no fa
     // A process that chose epoll by itself runs on a kernel that refuses a ring: that is the only
     // way the fallback chooses it. The Linux gate's run under the default seccomp profile is that
     // process, and its run with io_uring is the other branch.
-    const kernel_says = chosen();
+    const kernel_choice = chosen();
     choice.plant(choice.undecided);
-    defer choice.plant(@intFromEnum(kernel_says));
-    if (kernel_says == .uring) {
+    defer choice.plant(@intFromEnum(kernel_choice));
+    if (kernel_choice == .uring) {
         try require(.io_uring);
         try testing.expectEqual(Tag.uring, chosen());
         return;

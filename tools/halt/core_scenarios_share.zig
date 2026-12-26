@@ -16,11 +16,11 @@ const TimerHeap = core.timer_heap.TimerHeap;
 const share_events = 64;
 
 /// The kernel's room of a readiness backend.
-const readiness_room = 256;
+const readiness_events_max = 256;
 
 /// A kernel that answers and has no room for an answer. With the check deleted, the kernel keeps
 /// no place and `split` returns.
-fn split_for_a_kernel_with_no_room() void {
+fn split_for_a_kernel_with_no_capacity() void {
     scenario.reached_violation();
     _ = core.tick_share.split(share_events, true, true, 0, 0);
 }
@@ -30,7 +30,7 @@ fn split_for_a_kernel_with_no_room() void {
 fn split_for_more_own_entries_than_the_most() void {
     const own = core.constants.kernel_own_max + 1;
     scenario.reached_violation();
-    _ = core.tick_share.split(share_events, true, true, own, readiness_room);
+    _ = core.tick_share.split(share_events, true, true, own, readiness_events_max);
 }
 
 const loops = 3;
@@ -71,7 +71,7 @@ fn drain_the_lists_into_more_places_than_events() void {
 }
 
 pub const scenarios = [_]scenario.Scenario{
-    .{ .name = "share: split for a kernel with no room", .run = split_for_a_kernel_with_no_room },
+    .{ .name = "share: split for a kernel with no room", .run = split_for_a_kernel_with_no_capacity },
     .{
         .name = "share: split for more own entries than the most",
         .run = split_for_more_own_entries_than_the_most,

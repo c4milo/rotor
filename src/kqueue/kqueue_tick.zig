@@ -59,7 +59,7 @@ pub fn tick(loop: *Loop, events: []Event, wait_ns: u64) TickError!u32 {
         !quiet,
         loop.inbox.registry != null,
         constants.own_entries_max,
-        constants.kernel_room_max,
+        constants.kernel_events_max,
     );
     var produced = first.produced;
     // A loop with no registry has no mailbox, so the tick makes no call to drain one. On epoll the
@@ -75,7 +75,7 @@ pub fn tick(loop: *Loop, events: []Event, wait_ns: u64) TickError!u32 {
     const wait = loop.prepare_to_sleep(bound);
     // A tick that blocks is in no turn, from here to the stamp after the wait (decision 28).
     if (wait != null) tables.note_asleep();
-    const room = @min(events.len - produced, constants.readiness_max);
+    const capacity = @min(events.len - produced, constants.readiness_max);
     // Only a poll with room to take the trigger's event arms it. A trigger the call applies and
     // cannot deliver stays set, because `EV_CLEAR` clears an event as it is delivered, and it ends
     // the next tick that waits at once. That is what a tick whose events were already full did
@@ -84,9 +84,9 @@ pub fn tick(loop: *Loop, events: []Event, wait_ns: u64) TickError!u32 {
     const idle = wait == null and quiet;
     // The changes the flush and the reaps queued, before the tick adds its trigger or its timer.
     const registrations = loop.changes_used;
-    if (wait == null and room != 0 and !idle) arm_poll(loop);
+    if (wait == null and capacity != 0 and !idle) arm_poll(loop);
     const nothing: queue_module.ExchangeError!u32 = 0;
-    const readiness = loop.readiness[0..room];
+    const readiness = loop.readiness[0..capacity];
     const called = if (idle) nothing else call_kernel(loop, readiness, wait);
     // A failed call keeps the registrations it may not have applied (decision 12, point 10).
     const ready = recover_module.settle_changes(loop, registrations, called);
@@ -183,15 +183,15 @@ fn reap_past_own_entries(loop: *Loop, events: []Event, answered: u32) u32 {
     var produced: u32 = 0;
     var calls: u32 = 0;
     while (own != 0 and calls < constants.own_entries_max) : (calls += 1) {
-        const room = @min(own, events.len - produced);
-        if (room == 0) break;
-        const readiness = loop.readiness[0..room];
+        const capacity = @min(own, events.len - produced);
+        if (capacity == 0) break;
+        const readiness = loop.readiness[0..capacity];
         // A call that fails here fails again in the next tick, which returns the error.
         const count = loop.queue.exchange(&.{}, readiness, null) catch break;
         const reaped = reap_module.reap(loop, readiness[0..count], events[produced..]);
         if (core.shuffle.enabled) tables.shuffle.reaped(events[produced..][0..reaped]);
         produced += reaped;
-        own = if (count == room) own_entries(loop, readiness[0..count]) else 0;
+        own = if (count == capacity) own_entries(loop, readiness[0..count]) else 0;
     }
     assert(produced <= events.len);
     return produced;

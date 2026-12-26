@@ -84,12 +84,12 @@ pub const InFlight = struct {
     }
 
     /// True when the loop may hand out one more operation.
-    pub fn has_room(in_flight: *const InFlight) bool {
+    pub fn has_capacity(in_flight: *const InFlight) bool {
         return in_flight.count < constants.offload_in_flight_max;
     }
 
     /// Records one operation handed out: the slot in `index`, whose call names `descriptor`. A
-    /// backend asks `has_room` first, so a hand-out with no room is rotor's own mistake, and a ring
+    /// backend asks `has_capacity` first, so a hand-out with no room is rotor's own mistake, and a ring
     /// could then overflow. The bounds check of the out array halts it. An `assert` of the room
     /// here cannot be proved by a halt scenario, because that check halts too.
     pub fn note_handed_out(in_flight: *InFlight, index: u32, descriptor: Descriptor) void {
@@ -117,7 +117,7 @@ pub const InFlight = struct {
     /// 2026-11-06), and the later hand-out keeps the deadline that is armed.
     pub fn hold(in_flight: *InFlight, tables: *Tables, index: u32) void {
         // A backend holds an operation only at the limit, which `may_sleep` depends on.
-        assert(!in_flight.has_room());
+        assert(!in_flight.has_capacity());
         in_flight.held.push(tables.table.slots, index);
         tables.arm(index, tables.table.at(index));
     }
@@ -165,7 +165,7 @@ pub const InFlight = struct {
         if (in_flight.canceled) in_flight.end_held(tables, null);
         const held = in_flight.held.count;
         var visited: u32 = 0;
-        while (visited < held and in_flight.has_room()) : (visited += 1) {
+        while (visited < held and in_flight.has_capacity()) : (visited += 1) {
             const index = in_flight.held.pop(tables.table.slots).?;
             const slot = tables.table.at(index);
             // `note_cancel` saw every cancel of a held operation, so `end_held` ended it above.
@@ -270,7 +270,7 @@ const Fixture = struct {
     /// What a backend's `hand_out` does with the count: holds the operation at the limit, and
     /// otherwise marks it `submitted`, counts it and records its order.
     fn hand_out(fixture: *Fixture, index: u32, slot: *Slot) void {
-        if (!fixture.in_flight.has_room()) return fixture.in_flight.hold(&fixture.tables, index);
+        if (!fixture.in_flight.has_capacity()) return fixture.in_flight.hold(&fixture.tables, index);
         fixture.tables.hand_over(index, slot);
         fixture.in_flight.note_handed_out(index, slot.descriptor);
         fixture.handed[fixture.handed_len] = index;

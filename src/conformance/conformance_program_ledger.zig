@@ -272,8 +272,8 @@ pub fn check_after_tick(program: *Program) !void {
     const reactor = &program.main.reactor;
     const dispatch = &reactor.dispatch;
     if (dispatch.phase != .idle) return error.TickStillMarked;
-    const owed = program.ledger.records_in_flight + program.jobs.queued;
-    if (reactor.loop.tables.outstanding != owed) return error.CallbacksOwedDrift;
+    const pending_callbacks = program.ledger.records_in_flight + program.jobs.queued;
+    if (reactor.loop.tables.outstanding != pending_callbacks) return error.CallbacksOwedDrift;
     if (reactor.in_flight() != program.ledger.in_flight) return error.InFlightDrift;
     try program.jobs.check(program);
 }

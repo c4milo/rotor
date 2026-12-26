@@ -73,7 +73,7 @@ fn hand_out_nowhere(tables: *core.Tables, index: u32, slot: *Slot) void {
 }
 
 /// A hold with room. The flush holds an operation only at the limit, and `may_sleep` depends on it.
-fn hold_an_operation_while_there_is_room() void {
+fn hold_an_operation_while_there_is_capacity() void {
     var tables: core.Tables = undefined;
     const index = queued_read(&tables);
     var in_flight: InFlight = .empty;
@@ -189,7 +189,7 @@ pub const scenarios = [_]scenario.Scenario{
     },
     .{
         .name = "offload: hold an operation while there is room",
-        .run = hold_an_operation_while_there_is_room,
+        .run = hold_an_operation_while_there_is_capacity,
     },
     .{
         .name = "offload: note a cancel that marked nothing",

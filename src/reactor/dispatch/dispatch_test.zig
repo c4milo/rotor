@@ -393,7 +393,7 @@ const Run = struct {
         // P7.
         try testing.expectEqual(model.queue_len, dispatch.tasks.count);
         const words = &run.fixture.words;
-        try testing.expectEqual(model.owed(), words.word);
+        try testing.expectEqual(model.pending_callbacks(), words.word);
         try testing.expectEqual(model.idle(), dispatch.poller_count == 0 and words.word == 0);
         try testing.expectEqual(model.poller_count, dispatch.poller_count);
         for (model.pollers[0..model.poller_count], dispatch.pollers[0..dispatch.poller_count]) |id, poller| {

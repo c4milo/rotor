@@ -31,7 +31,7 @@ const reap_rounds_max = 8;
 
 /// How long a kernel socket waits for a datagram that should come, and for one that should not.
 const arrival_timeout_ms = 1000;
-const silence_timeout_ms = 200;
+const idle_timeout_ms = 200;
 
 const user_data_poll = 1;
 const user_data_start = 2;
@@ -159,7 +159,7 @@ fn check_kernel_sockets(report: *probe.Report, ends: Ends) !void {
     const other = try peer.receive(ends.passed, &buffer, arrival_timeout_ms);
     const other_matches = if (other) |got| std.mem.eql(u8, got, passed_payload) else false;
     try report.verdict(passed, other_matches, " on port {d}", .{probe.passed_port});
-    const stolen = try peer.receive(ends.redirected, &buffer, silence_timeout_ms);
+    const stolen = try peer.receive(ends.redirected, &buffer, idle_timeout_ms);
     const what = if (stolen == null) "nothing" else "the datagram";
     try report.verdict(taken, stolen == null, ", the kernel's socket on port {d} got {s}", .{
         probe.redirected_port,
@@ -283,7 +283,7 @@ fn drain(fd: linux.fd_t, count: u32) !u32 {
     var buffer: [datagram_buffer_bytes]u8 = undefined;
     var read: u32 = 0;
     while (read < count) : (read += 1) {
-        if (try peer.receive(fd, &buffer, silence_timeout_ms) == null) break;
+        if (try peer.receive(fd, &buffer, idle_timeout_ms) == null) break;
     }
     return read;
 }

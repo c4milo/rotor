@@ -8,7 +8,7 @@
 //!
 //! For `N` events, with `N` at or above `fair_events_min`:
 //!
-//! - The kernel keeps `K = min(max(1, N / kernel_share_divisor) + kernel_own, kernel_room_max)`
+//! - The kernel keeps `K = min(max(1, N / kernel_share_divisor) + kernel_own, kernel_events_max)`
 //!   while it can answer, and 0 otherwise.
 //! - The mailboxes keep `M = max(1, N / mailbox_share_divisor)` while the loop has a registry, and
 //!   0 otherwise.
@@ -44,17 +44,17 @@ pub const Share = struct {
 
 /// The share of a tick of `events_len` events. `kernel_answers` is true when the tick's kernel call
 /// can report an operation. `mailboxes` is true when the loop has a registry. `kernel_own` is the
-/// backend's `own_entries_max`, and `kernel_room_max` is the most places its kernel call takes.
+/// backend's `own_entries_max`, and `kernel_events_max` is the most places its kernel call takes.
 pub fn split(
     events_len: u32,
     kernel_answers: bool,
     mailboxes: bool,
     kernel_own: u32,
-    kernel_room_max: u32,
+    kernel_events_max: u32,
 ) Share {
     assert(events_len >= 1 and events_len <= constants.batch_max);
     if (events_len < constants.fair_events_min) return .{ .lists_max = events_len, .kernel_min = 0 };
-    const kernel_min = kernel_reserve(events_len, kernel_answers, kernel_own, kernel_room_max);
+    const kernel_min = kernel_reserve(events_len, kernel_answers, kernel_own, kernel_events_max);
     const mailbox_min = if (mailboxes) @max(1, events_len / constants.mailbox_share_divisor) else 0;
     const reserved = kernel_min + mailbox_min;
     // The lists keep one place each (`fair_events_min`).
@@ -68,12 +68,12 @@ pub fn kernel_reserve(
     events_len: u32,
     kernel_answers: bool,
     kernel_own: u32,
-    kernel_room_max: u32,
+    kernel_events_max: u32,
 ) u32 {
     assert(kernel_own <= constants.kernel_own_max);
-    assert(!kernel_answers or kernel_room_max >= 1);
+    assert(!kernel_answers or kernel_events_max >= 1);
     if (!kernel_answers or events_len < constants.fair_events_min) return 0;
-    return @min(@max(1, events_len / constants.kernel_share_divisor) + kernel_own, kernel_room_max);
+    return @min(@max(1, events_len / constants.kernel_share_divisor) + kernel_own, kernel_events_max);
 }
 
 /// What the first drain of a tick wrote, and what the rest of the tick needs of the share.
@@ -113,18 +113,18 @@ pub fn drain_first(
     kernel_answers: bool,
     mailboxes: bool,
     kernel_own: u32,
-    kernel_room_max: u32,
+    kernel_events_max: u32,
 ) First {
     const events_len: u32 = @intCast(events.len);
     const listed = tables.fired.count + tables.finished.count;
     if (listed + kernel_own > events_len / lists_count) {
-        return drain_shared(tables, events, kernel_answers, mailboxes, kernel_own, kernel_room_max);
+        return drain_shared(tables, events, kernel_answers, mailboxes, kernel_own, kernel_events_max);
     }
     // Most ticks find both lists empty, and skip the drain's call.
     return .{
         .produced = if (listed == 0) 0 else tables.drain_finished(events),
         .capped = false,
-        .kernel_min = kernel_reserve(events_len, kernel_answers, kernel_own, kernel_room_max),
+        .kernel_min = kernel_reserve(events_len, kernel_answers, kernel_own, kernel_events_max),
     };
 }
 
@@ -135,10 +135,10 @@ fn drain_shared(
     kernel_answers: bool,
     mailboxes: bool,
     kernel_own: u32,
-    kernel_room_max: u32,
+    kernel_events_max: u32,
 ) First {
     const events_len: u32 = @intCast(events.len);
-    const share = split(events_len, kernel_answers, mailboxes, kernel_own, kernel_room_max);
+    const share = split(events_len, kernel_answers, mailboxes, kernel_own, kernel_events_max);
     const produced = tables.drain_lists(events, share.lists_max);
     return .{
         .produced = produced,
@@ -152,17 +152,17 @@ const testing = std.testing;
 /// The own entries and the kernel's room of one backend (W3, section 3.1).
 const Backend = struct {
     own: u32,
-    room_max: u32,
+    kernel_events_max: u32,
 };
 
 /// The own entries of each backend, and the readiness room of kqueue and epoll (W3, section 3.1).
 const kqueue_own = 3;
 const epoll_own = 2;
-const readiness_room = 256;
+const readiness_events_max = 256;
 
-const kqueue_backend: Backend = .{ .own = kqueue_own, .room_max = readiness_room };
-const epoll_backend: Backend = .{ .own = epoll_own, .room_max = readiness_room };
-const uring_backend: Backend = .{ .own = 0, .room_max = constants.batch_max };
+const kqueue_backend: Backend = .{ .own = kqueue_own, .kernel_events_max = readiness_events_max };
+const epoll_backend: Backend = .{ .own = epoll_own, .kernel_events_max = readiness_events_max };
+const uring_backend: Backend = .{ .own = 0, .kernel_events_max = constants.batch_max };
 
 /// One cell of the table of W3, section 3.3: `K`, `M` and `lists_max`.
 const Cell = struct {
@@ -175,15 +175,15 @@ const Cell = struct {
 /// Checks `split` against `cells` for `backend`, with both flags set, and then with each one clear.
 fn expect_cells(backend: Backend, cells: []const Cell) !void {
     for (cells) |cell| {
-        const both = split(cell.events, true, true, backend.own, backend.room_max);
+        const both = split(cell.events, true, true, backend.own, backend.kernel_events_max);
         try testing.expectEqual(cell.kernel, both.kernel_min);
         try testing.expectEqual(cell.lists, both.lists_max);
         try testing.expectEqual(cell.mailbox, cell.events - both.lists_max - both.kernel_min);
         // A false flag gives its places to the lists.
-        const quiet = split(cell.events, false, true, backend.own, backend.room_max);
+        const quiet = split(cell.events, false, true, backend.own, backend.kernel_events_max);
         try testing.expectEqual(@as(u32, 0), quiet.kernel_min);
         try testing.expectEqual(cell.lists + cell.kernel, quiet.lists_max);
-        const alone = split(cell.events, true, false, backend.own, backend.room_max);
+        const alone = split(cell.events, true, false, backend.own, backend.kernel_events_max);
         try testing.expectEqual(cell.kernel, alone.kernel_min);
         try testing.expectEqual(cell.lists + cell.mailbox, alone.lists_max);
     }
@@ -217,8 +217,8 @@ test "the shares of each backend are the table of W3" {
 }
 
 /// Checks one share of `events_len` events with `own` own entries and both flags set.
-fn expect_bounds(events_len: u32, own: u32, room_max: u32) !void {
-    const share = split(events_len, true, true, own, room_max);
+fn expect_bounds(events_len: u32, own: u32, kernel_events_max: u32) !void {
+    const share = split(events_len, true, true, own, kernel_events_max);
     if (events_len < constants.fair_events_min) {
         // Below the floor a tick keeps the order of decision 12.
         try testing.expectEqual(events_len, share.lists_max);
@@ -228,7 +228,7 @@ fn expect_bounds(events_len: u32, own: u32, room_max: u32) !void {
     const mailbox = events_len - share.lists_max - share.kernel_min;
     try testing.expectEqual(@max(1, events_len / constants.mailbox_share_divisor), mailbox);
     const kernel_wanted = @max(1, events_len / constants.kernel_share_divisor) + own;
-    try testing.expectEqual(@min(kernel_wanted, room_max), share.kernel_min);
+    try testing.expectEqual(@min(kernel_wanted, kernel_events_max), share.kernel_min);
     try testing.expect(share.lists_max >= lists_count);
     try testing.expect(share.lists_max + own >= events_len / lists_count);
 }
@@ -238,7 +238,7 @@ test "every count of events leaves the lists at least two places and half less t
     while (events_len <= constants.batch_max) : (events_len += 1) {
         var own: u32 = 0;
         while (own <= constants.kernel_own_max) : (own += 1) {
-            try expect_bounds(events_len, own, readiness_room);
+            try expect_bounds(events_len, own, readiness_events_max);
             try expect_bounds(events_len, own, constants.batch_max);
         }
     }
@@ -295,7 +295,7 @@ fn expect_first(backend: Backend, listed: u32, expected: First) !void {
     var fixture: TestTables = undefined;
     try fixture.init(listed);
     var events: [boundary_events]Event = undefined;
-    const first = drain_first(&fixture.tables, &events, true, true, backend.own, backend.room_max);
+    const first = drain_first(&fixture.tables, &events, true, true, backend.own, backend.kernel_events_max);
     try testing.expectEqual(expected, first);
     for (events[0..first.produced], 0..) |event, user_data| {
         try testing.expectEqual(@as(u64, user_data), event.user_data);
@@ -324,7 +324,7 @@ test "the fast path keeps no kernel reserve below the floor or for a kernel that
     try testing.expectEqual(@as(u32, 0), below.kernel_min);
     try fixture.init(2);
     var events: [boundary_events]Event = undefined;
-    const quiet = drain_first(&fixture.tables, &events, false, true, kqueue_own, readiness_room);
+    const quiet = drain_first(&fixture.tables, &events, false, true, kqueue_own, readiness_events_max);
     try testing.expectEqual(@as(u32, 2), quiet.produced);
     try testing.expectEqual(@as(u32, 0), quiet.kernel_min);
 }
@@ -335,9 +335,9 @@ fn expect_first_as_split(events_len: u32, own: u32, listed: u32) !void {
     var fixture: TestTables = undefined;
     try fixture.init(listed);
     var events: [compared_events_max]Event = undefined;
-    const share = split(events_len, true, true, own, readiness_room);
+    const share = split(events_len, true, true, own, readiness_events_max);
     const tick_events = events[0..events_len];
-    const first = drain_first(&fixture.tables, tick_events, true, true, own, readiness_room);
+    const first = drain_first(&fixture.tables, tick_events, true, true, own, readiness_events_max);
     try testing.expectEqual(@min(listed, share.lists_max), first.produced);
     try testing.expectEqual(share.kernel_min, first.kernel_min);
     if (first.capped) try testing.expectEqual(share.lists_max, first.produced);

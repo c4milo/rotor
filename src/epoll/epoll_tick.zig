@@ -58,7 +58,7 @@ pub fn tick(loop: *Loop, events: []Event, wait_ns: u64) TickError!u32 {
         loop.waiters.used != 0 or loop.split.pending(),
         loop.inbox.registry != null,
         constants.own_entries_max,
-        constants.kernel_room_max,
+        constants.kernel_events_max,
     );
     var produced = first.produced;
     // A loop with no registry has no mailbox, so the tick makes no call to drain one. The two calls
@@ -77,7 +77,7 @@ pub fn tick(loop: *Loop, events: []Event, wait_ns: u64) TickError!u32 {
     const wait = if (blocks) loop.prepare_to_sleep(limit) else null;
     // A tick that blocks is in no turn, from here to the stamp after the wait (decision 28).
     if (wait != null) tables.note_asleep();
-    const room = @min(events.len - produced, constants.readiness_max);
+    const capacity = @min(events.len - produced, constants.readiness_max);
     // A tick whose events are already full asks the kernel nothing: what is ready now is ready at
     // the next tick too, because every registration is level triggered. Nor does a poll with no
     // operation waiting for readiness: the kernel could report only this loop's own eventfd, and
@@ -86,8 +86,8 @@ pub fn tick(loop: *Loop, events: []Event, wait_ns: u64) TickError!u32 {
     // allows.
     const idle = wait == null and loop.waiters.used == 0;
     const nothing: TickError!u32 = 0;
-    const readiness = loop.readiness[0..room];
-    const ready = if (room == 0 or idle) nothing else call_kernel(loop, readiness, wait);
+    const readiness = loop.readiness[0..capacity];
+    const ready = if (capacity == 0 or idle) nothing else call_kernel(loop, readiness, wait);
     loop.wake_up();
     // A tick that blocked reads the clock again before it hands anything over, so `now_ns`, the
     // reap's stamps on sampled operations and the spin window all start after the wait, whatever

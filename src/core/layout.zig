@@ -97,8 +97,8 @@ test "a line aligned more strictly than the region sits on its own boundary at e
     _ = sizing.add(Line, 1);
     _ = sizing.add(u16, 1);
     // The words end at 24, and the line's room starts at the next multiple of 64.
-    const line_room = slack_of(Line) + @sizeOf(Line);
-    try testing.expectEqual(memory_alignment + line_room + @sizeOf(u16), sizing.bytes);
+    const line_bytes = slack_of(Line) + @sizeOf(Line);
+    try testing.expectEqual(memory_alignment + line_bytes + @sizeOf(u16), sizing.bytes);
     for ([_]usize{ 0, memory_alignment }) |shift| {
         const memory: []align(memory_alignment) u8 = @alignCast(backing[shift..][0..sizing.bytes]);
         var layout: Layout = .{};

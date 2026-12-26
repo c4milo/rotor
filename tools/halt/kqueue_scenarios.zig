@@ -296,7 +296,7 @@ fn init_with_a_closed_queue() void {
     loop.queue = .{ .descriptor = closed_descriptor };
 }
 
-fn tick_with_no_room_for_an_event() void {
+fn tick_with_no_space_for_an_event() void {
     init_with_a_closed_queue();
     scenario.reached_violation();
     _ = loop.tick(&no_events, 0) catch {};
@@ -467,7 +467,7 @@ const scenarios = [_]scenario.Scenario{
         .name = "buffers: provide a group that is not aligned",
         .run = provide_a_group_that_is_not_aligned,
     },
-    .{ .name = "tick: tick with no room for an event", .run = tick_with_no_room_for_an_event },
+    .{ .name = "tick: tick with no room for an event", .run = tick_with_no_space_for_an_event },
     .{
         .name = "tick: tick with more events than a batch",
         .run = tick_with_more_events_than_a_batch,

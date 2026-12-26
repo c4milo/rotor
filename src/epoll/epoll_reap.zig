@@ -216,9 +216,9 @@ fn batch_size(reaps: u32, slot: *Slot) u32 {
 
 /// How many datagrams one batch can hold: at most `receive_batch_max`, at most the group's free
 /// buffers, and few enough that every one could be a coalesced datagram whose events all fit.
-fn batch_count(room: usize, free: u16) u32 {
-    const by_room: u32 = @intCast(@min(room / core.constants.coalesced_segments_max, constants.receive_batch_max));
-    return @min(by_room, free);
+fn batch_count(capacity: usize, free: u16) u32 {
+    const by_capacity: u32 = @intCast(@min(capacity / core.constants.coalesced_segments_max, constants.receive_batch_max));
+    return @min(by_capacity, free);
 }
 
 /// Tries the oldest waiter of `descriptor` in `filter`'s direction again. Null when the call would

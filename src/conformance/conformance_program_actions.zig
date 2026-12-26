@@ -296,7 +296,7 @@ pub fn draw_wait(program: *Program) u64 {
 }
 
 /// The room for events of the next tick.
-pub fn draw_room(program: *Program) u32 {
+pub fn draw_capacity(program: *Program) u32 {
     if (program.random.chance(1, 2)) return events_max;
     return @intCast(program.random.between(1, events_small_max));
 }

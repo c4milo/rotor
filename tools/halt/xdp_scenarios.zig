@@ -142,7 +142,7 @@ fn release_more_than_the_ring_holds() void {
     ring.release(2);
 }
 
-fn publish_more_than_the_ring_has_room_for() void {
+fn publish_more_than_the_ring_can_hold() void {
     var ring = Ring.over(&producer, &consumer, &flags, &entries);
     scenario.reached_violation();
     ring.publish(5);
@@ -179,7 +179,7 @@ pub const scenarios = [_]scenario.Scenario{
     .{ .name = "headers: write a path with no peer", .run = write_a_path_with_no_peer },
     .{ .name = "program: assemble over one map for both", .run = assemble_over_one_map_for_both },
     .{ .name = "ring: release more than the ring holds", .run = release_more_than_the_ring_holds },
-    .{ .name = "ring: publish more than the ring has room for", .run = publish_more_than_the_ring_has_room_for },
+    .{ .name = "ring: publish more than the ring has room for", .run = publish_more_than_the_ring_can_hold },
     .{
         .name = "ring: read a ring whose producer ran past its entries",
         .run = read_a_ring_whose_producer_ran_past_its_entries,

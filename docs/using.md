@@ -411,7 +411,7 @@ and it makes no speed claim until the rows of that record are measured.
   datagram's `Received` and its payload, or the reason it refused the frame: no checksum on IPv6,
   a checksum that does not hold, a fragment, or a length that does not fit.
 - Answer in the same frame: write the payload at the datagram's `payload_offset`, then
-  `rotor.xdp.write(queue.room(frame.address), &rotor.xdp.Path.reply_to(&datagram), len)` writes the
+  `rotor.xdp.write(queue.buffer(frame.address), &rotor.xdp.Path.reply_to(&datagram), len)` writes the
   headers and both checksums. `queue.acquire` hands out empty frames for a datagram of your own,
   with a `Path` that names the next hop's hardware address: rotor looks up no neighbour and no
   route.

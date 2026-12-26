@@ -25,7 +25,7 @@ const long_delay_ns = constants.ns_per_s;
 const ticks_max = 1_000_000;
 
 /// The callbacks the loop has outstanding now.
-fn owed(harness: *const ReactorHarness) u32 {
+fn pending_callbacks(harness: *const ReactorHarness) u32 {
     return harness.reactor.loop.tables.outstanding;
 }
 
@@ -83,12 +83,12 @@ test "a full task queue refuses one more task and changes nothing, then drains i
     for (&full_queue) |*one| one.* = .{ .tally = &tally };
     for (full_queue[0..reactor_module.constants.tasks_queued_max]) |*one| try harness.reactor.schedule(&one.task);
     try testing.expectEqual(reactor_module.constants.tasks_queued_max, harness.reactor.tasks_queued());
-    try testing.expectEqual(reactor_module.constants.tasks_queued_max, owed(&harness));
+    try testing.expectEqual(reactor_module.constants.tasks_queued_max, pending_callbacks(&harness));
     const refused = &full_queue[reactor_module.constants.tasks_queued_max];
     try testing.expectError(error.TasksFull, harness.reactor.schedule(&refused.task));
     // The refusal queued nothing and counted nothing.
     try testing.expectEqual(reactor_module.constants.tasks_queued_max, harness.reactor.tasks_queued());
-    try testing.expectEqual(reactor_module.constants.tasks_queued_max, owed(&harness));
+    try testing.expectEqual(reactor_module.constants.tasks_queued_max, pending_callbacks(&harness));
     try testing.expect(!harness.reactor.is_scheduled(&refused.task));
 
     var tick_count: TickCount = .{};
@@ -100,7 +100,7 @@ test "a full task queue refuses one more task and changes nothing, then drains i
     try testing.expectEqual(reactor_module.constants.tasks_queued_max, tally.runs);
     for (full_queue[0..reactor_module.constants.tasks_queued_max]) |*one| try testing.expectEqual(@as(u32, 1), one.runs);
     try testing.expectEqual(@as(u32, 0), refused.runs);
-    try testing.expectEqual(@as(u32, 0), owed(&harness));
+    try testing.expectEqual(@as(u32, 0), pending_callbacks(&harness));
 }
 
 test "a full table of pollers refuses one more, and each added poller runs once a tick" {
@@ -130,12 +130,12 @@ test "a full table of pollers refuses one more, and each added poller runs once 
 }
 
 /// A library's record that counts the events it receives.
-const Owed = struct {
-    completion: reactor_module.Completion = .init(Owed, "completion", called),
+const PendingRecord = struct {
+    completion: reactor_module.Completion = .init(PendingRecord, "completion", called),
     finals: u32 = 0,
     canceled: u32 = 0,
 
-    fn called(record: *Owed, event: Event) void {
+    fn called(record: *PendingRecord, event: Event) void {
         std.debug.assert(event.flags.dispatched);
         if (event.flags.more) return;
         record.finals += 1;
@@ -162,27 +162,27 @@ test "a full slot table refuses an operation with a record, and the count of owe
     var harness: ReactorHarness = undefined;
     try harness.init(0, null);
     defer harness.deinit();
-    var record: Owed = .{};
+    var record: PendingRecord = .{};
     const named = reactor_module.Completion.mark(&record.completion, Operation.timer(0, long_delay_ns, 0));
     const fill: [conformance.operations]Operation = @splat(named);
     try testing.expectEqual(@as(u32, conformance.operations), harness.reactor.submit(&fill, &.{}));
-    try testing.expectEqual(@as(u32, conformance.operations), owed(&harness));
+    try testing.expectEqual(@as(u32, conformance.operations), pending_callbacks(&harness));
     // The table is full: neither an operation with a record nor one without is taken.
     try testing.expectEqual(@as(u32, 0), harness.reactor.submit(&.{named}, &.{}));
     try testing.expectEqual(@as(u32, 0), harness.reactor.submit(&.{Operation.timer(1, ms, 0)}, &.{}));
-    try testing.expectEqual(@as(u32, conformance.operations), owed(&harness));
+    try testing.expectEqual(@as(u32, conformance.operations), pending_callbacks(&harness));
     // A task takes no slot, so the loop queues it while the table is full.
     var counted: Counted = .{};
     try harness.reactor.schedule(&counted.task);
-    try testing.expectEqual(@as(u32, conformance.operations + 1), owed(&harness));
+    try testing.expectEqual(@as(u32, conformance.operations + 1), pending_callbacks(&harness));
     var events: [8]Event = undefined;
     try testing.expectEqual(@as(u32, 0), try harness.reactor.tick(&events, 0));
     try testing.expectEqual(@as(u32, 1), counted.runs);
-    try testing.expectEqual(@as(u32, conformance.operations), owed(&harness));
+    try testing.expectEqual(@as(u32, conformance.operations), pending_callbacks(&harness));
     try testing.expectEqual(@as(u32, 0), try cancel_and_settle(&harness));
     try testing.expectEqual(@as(u32, conformance.operations), record.finals);
     try testing.expectEqual(@as(u32, conformance.operations), record.canceled);
-    try testing.expectEqual(@as(u32, 0), owed(&harness));
+    try testing.expectEqual(@as(u32, 0), pending_callbacks(&harness));
     try testing.expect((harness.reactor.dispatch.poller_count == 0 and harness.reactor.loop.tables.outstanding == 0));
 }
 
@@ -196,9 +196,9 @@ test "a batch the table takes in part counts only the records it took" {
     defer harness.deinit();
     const fill: [conformance.operations - free_slots]Operation = @splat(Operation.timer(1, long_delay_ns, 0));
     try harness.submit(&fill, &.{});
-    try testing.expectEqual(@as(u32, 0), owed(&harness));
-    var taken_record: Owed = .{};
-    var refused_record: Owed = .{};
+    try testing.expectEqual(@as(u32, 0), pending_callbacks(&harness));
+    var taken_record: PendingRecord = .{};
+    var refused_record: PendingRecord = .{};
     // The first two are taken. The third names a record and is refused, so it is not counted.
     const batch = [_]Operation{
         reactor_module.Completion.mark(&taken_record.completion, Operation.timer(0, long_delay_ns, 0)),
@@ -208,17 +208,17 @@ test "a batch the table takes in part counts only the records it took" {
     };
     var handles: [batch.len]core.Handle = undefined;
     try testing.expectEqual(@as(u32, free_slots), harness.reactor.submit(&batch, &handles));
-    try testing.expectEqual(@as(u32, 1), owed(&harness));
+    try testing.expectEqual(@as(u32, 1), pending_callbacks(&harness));
     try testing.expectEqual(@as(u32, conformance.operations), harness.reactor.in_flight());
     // A batch the table refuses whole counts nothing.
     try testing.expectEqual(@as(u32, 0), harness.reactor.submit(batch[2..], handles[2..]));
-    try testing.expectEqual(@as(u32, 1), owed(&harness));
+    try testing.expectEqual(@as(u32, 1), pending_callbacks(&harness));
     // Every operation without a record reaches the caller, and the one record gets its one end.
     const plain = try cancel_and_settle(&harness);
     try testing.expectEqual(@as(u32, conformance.operations - 1), plain);
     try testing.expectEqual(@as(u32, 1), taken_record.finals);
     try testing.expectEqual(@as(u32, 0), refused_record.finals);
-    try testing.expectEqual(@as(u32, 0), owed(&harness));
+    try testing.expectEqual(@as(u32, 0), pending_callbacks(&harness));
     try testing.expect((harness.reactor.dispatch.poller_count == 0 and harness.reactor.loop.tables.outstanding == 0));
 }
 
@@ -231,7 +231,7 @@ fn tick_tasks(harness: *ReactorHarness, tally: *const Tally, runs: u32, left: u3
     try testing.expectEqual(@as(u32, 0), try harness.reactor.tick(&events, conformance.collect_rounds_max * ms));
     try testing.expectEqual(runs, tally.runs);
     try testing.expectEqual(left, harness.reactor.tasks_queued());
-    try testing.expectEqual(left, owed(harness));
+    try testing.expectEqual(left, pending_callbacks(harness));
 }
 
 test "each tick runs the tasks queued at its start, up to the bound of one run" {
@@ -318,7 +318,7 @@ test "a backlog of tasks does not delay a record's callback past the tick of its
     try testing.expectEqual(at * reactor_module.constants.tasks_per_tick_max, noted.runs_before);
     try testing.expectEqual(tick * reactor_module.constants.tasks_per_tick_max, tally.runs);
     try testing.expectEqual(@as(u32, endless), harness.reactor.discard_tasks());
-    try testing.expectEqual(@as(u32, 0), owed(&harness));
+    try testing.expectEqual(@as(u32, 0), pending_callbacks(&harness));
 }
 
 /// A task that schedules itself again `again` times.
@@ -368,5 +368,5 @@ test "drain ends a chain of tasks at its last allowed tick, and gives up one run
     try testing.expectEqual(constants.drain_rounds_max, over.runs);
     try testing.expectEqual(@as(u32, 1), harness.reactor.tasks_queued());
     try testing.expectEqual(@as(u32, 1), harness.reactor.discard_tasks());
-    try testing.expectEqual(@as(u32, 0), owed(&harness));
+    try testing.expectEqual(@as(u32, 0), pending_callbacks(&harness));
 }

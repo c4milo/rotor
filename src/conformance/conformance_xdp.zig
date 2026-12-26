@@ -142,9 +142,9 @@ test "xdp: a datagram ends a readable, reads back, and its reply goes out with o
     try testing.expectEqual(Network.local(port), datagram.received.local);
     try testing.expectEqualStrings(question, datagram.payload(queue.bytes(frame)));
 
-    const room = queue.room(frame.address);
-    @memcpy(room[datagram.payload_offset..][0..answer.len], answer);
-    const len = xdp.write(room, &xdp.Path.reply_to(&datagram), answer.len);
+    const frame_buffer = queue.buffer(frame.address);
+    @memcpy(frame_buffer[datagram.payload_offset..][0..answer.len], answer);
+    const len = xdp.write(frame_buffer, &xdp.Path.reply_to(&datagram), answer.len);
     try testing.expectEqual(@as(u32, 1), queue.send(&.{.{ .address = frame.address, .len = len }}));
     try testing.expectEqual(@as(u32, 0), try (try fixture.run(Operation.transmit(2, queue.descriptor()))).outcome());
     var buffer: [datagram_buffer_bytes]u8 = undefined;
@@ -167,9 +167,9 @@ test "xdp: a burst past 32 frames goes out with two transmits, the first ending 
     var frames: [burst_frames]xdp.Frame = undefined;
     try testing.expectEqual(@as(u32, burst_frames), queue.acquire(&frames));
     for (&frames) |*frame| {
-        const room = queue.room(frame.address);
-        @memcpy(room[xdp.payload_offset(.ipv4)..][0..answer.len], answer);
-        frame.len = xdp.write(room, &path, answer.len);
+        const frame_buffer = queue.buffer(frame.address);
+        @memcpy(frame_buffer[xdp.payload_offset(.ipv4)..][0..answer.len], answer);
+        frame.len = xdp.write(frame_buffer, &path, answer.len);
     }
     try testing.expectEqual(@as(u32, burst_frames), queue.send(&frames));
     try testing.expectError(error.WouldBlock, (try fixture.run(Operation.transmit(2, queue.descriptor()))).outcome());
