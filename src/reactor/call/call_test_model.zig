@@ -136,8 +136,8 @@ const Run = struct {
 
     fn tick(run: *Run, loop: LoopId) void {
         var events: [8]Event = undefined;
-        const room = run.random.between(1, events.len);
-        _ = run.pair.loops[loop].tick(events[0..room]);
+        const capacity = run.random.between(1, events.len);
+        _ = run.pair.loops[loop].tick(events[0..capacity]);
     }
 
     fn answer(run: *Run, loop: LoopId) void {

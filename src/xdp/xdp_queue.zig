@@ -116,7 +116,7 @@ pub const Queue = struct {
     }
 
     /// Takes up to `out.len` empty frames from the pool, each at the start of its chunk with a
-    /// length of 0, and returns how many. `room` says how much each can hold.
+    /// length of 0, and returns how many. `buffer` says how much each can hold.
     pub fn acquire(queue: *Queue, out: []Frame) u32 {
         var count: u32 = 0;
         for (out) |*frame| {
@@ -164,8 +164,8 @@ pub const Queue = struct {
     }
 
     /// The bytes from `address` to the end of its chunk: what a frame written there can hold.
-    pub fn room(queue: *const Queue, address: u64) []u8 {
-        return queue.frames.room(address);
+    pub fn buffer(queue: *const Queue, address: u64) []u8 {
+        return queue.frames.buffer(address);
     }
 
     /// Whether the kernel waits for a `transmit` to send what the TX ring holds. Copy mode always

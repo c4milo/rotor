@@ -61,7 +61,7 @@ pub fn on_a_worker(loop: *const Loop, slot: *const Slot) bool {
 pub fn hand_out(loop: *Loop, index: u32, slot: *Slot) void {
     loop.tables.assert_owner();
     const in_flight = &loop.inbox.offload_in_flight;
-    if (!in_flight.has_room()) return in_flight.hold(&loop.tables, index);
+    if (!in_flight.has_capacity()) return in_flight.hold(&loop.tables, index);
     const offload = loop.offload.?;
     assert(index < loop.works.len);
     const tag = core.offload.work_tag_of(slot.tag).?;

@@ -199,9 +199,9 @@ fn check_question(report: *Report, ends: Ends, setup: *const Setup) !?xdp.Path {
 }
 
 fn check_reply(report: *Report, ends: Ends, frame: xdp.Frame, datagram: *const xdp.Datagram, path: *const xdp.Path) !void {
-    const room = ends.queue.room(frame.address);
-    @memcpy(room[datagram.payload_offset..][0..answer.len], answer);
-    const len = xdp.write(room, path, answer.len);
+    const frame_buffer = ends.queue.buffer(frame.address);
+    @memcpy(frame_buffer[datagram.payload_offset..][0..answer.len], answer);
+    const len = xdp.write(frame_buffer, path, answer.len);
     _ = ends.queue.send(&.{.{ .address = frame.address, .len = len }});
     try submit(ends.loop, rotor.Operation.transmit(2, ends.queue.descriptor()));
     const sent = (try next_event(ends.loop)).outcome();
@@ -218,9 +218,9 @@ fn check_burst(report: *Report, ends: Ends, path: *const xdp.Path) !void {
     var frames: [burst_frames]xdp.Frame = undefined;
     const acquired = ends.queue.acquire(&frames);
     for (frames[0..acquired]) |*frame| {
-        const room = ends.queue.room(frame.address);
-        @memcpy(room[xdp.payload_offset(.ipv4)..][0..answer.len], answer);
-        frame.len = xdp.write(room, path, answer.len);
+        const frame_buffer = ends.queue.buffer(frame.address);
+        @memcpy(frame_buffer[xdp.payload_offset(.ipv4)..][0..answer.len], answer);
+        frame.len = xdp.write(frame_buffer, path, answer.len);
     }
     const queued = ends.queue.send(frames[0..acquired]);
     try submit(ends.loop, rotor.Operation.transmit(3, ends.queue.descriptor()));

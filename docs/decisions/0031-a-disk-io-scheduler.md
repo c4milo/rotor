@@ -345,7 +345,7 @@ operations it delays. So this record does not propose it.
 - **Decision 5.** Rule 4 (a deadline) and rule 6 (a close) also cover the class lists. Each held
   operation ends once, so rule 1 holds.
 - **Decision 18.** With a queue, `Loop.init` asserts that the sum of `operations_max` is at or below
-  `offload_in_flight_max`. So `InFlight.has_room` is true at each dispatch, and `InFlight.hold`
+  `offload_in_flight_max`. So `InFlight.has_capacity` is true at each dispatch, and `InFlight.hold`
   gains a class C assertion that the loop has no queue. With no queue, the held list works as
   built. Rulings (a), (b) and (c) apply to each class list unchanged.
 - **Decisions 11, 12 and 20.** With a queue, a file operation goes through the fast path or a class

@@ -128,6 +128,6 @@ test "acquire hands out empty frames at the start of their chunk, and stops when
     for (frames[0..frame_count]) |frame| {
         try testing.expectEqual(@as(u32, 0), frame.len);
         try testing.expectEqual(@as(u64, 0), frame.address % constants.frame_bytes);
-        try testing.expectEqual(@as(usize, constants.frame_bytes), fixture.queue.room(frame.address).len);
+        try testing.expectEqual(@as(usize, constants.frame_bytes), fixture.queue.buffer(frame.address).len);
     }
 }

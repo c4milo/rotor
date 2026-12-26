@@ -175,7 +175,7 @@ fn run_a_ready_group_with_a_head_and_no_tail() void {
 
 /// Groups that hold one task more than the loop owes callbacks. With the check deleted, the run
 /// starts `tasks_per_tick_max` of them, the count reaches 0, and the tick returns.
-fn run_groups_that_hold_more_tasks_than_the_loop_owes() void {
+fn run_groups_that_hold_more_tasks_than_the_loop_counts() void {
     start(1);
     for (&tasks) |*task| dispatch.schedule_in(&port, @enumFromInt(1), task) catch return;
     port.word = reactor.constants.tasks_per_tick_max;
@@ -343,7 +343,7 @@ pub const scenarios = [_]scenario.Scenario{
     },
     .{
         .name = "scheduling: run groups that hold more tasks than the loop owes",
-        .run = run_groups_that_hold_more_tasks_than_the_loop_owes,
+        .run = run_groups_that_hold_more_tasks_than_the_loop_counts,
     },
     .{ .name = "scheduling: reserve a group inside a tick", .run = reserve_a_group_inside_a_tick },
     .{
