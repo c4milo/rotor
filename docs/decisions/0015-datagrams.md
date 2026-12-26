@@ -579,3 +579,22 @@ against `zig build test-linux-shared`: the option never set, and the option set 
 caller asks. The kqueue copy runs on macOS alone, and this change was not run there.
 
 Released in v0.12.0 on 2026-12-02.
+
+## Amendment, 2026-12-26: one send of up to 128 datagrams is split
+
+A split held 64 datagrams at most, the number that GRO joins. That number is no bound on what a
+socket with UDP_GRO receives. A program on the same machine can cut one send into more datagrams
+with UDP_SEGMENT, and over loopback Linux hands the send over whole. Linux 6.18 takes 128 datagrams
+in one send and refuses 129. A send of 65 stopped the receiving program at the assertion of
+`buffer_group.hold`, so any local program could stop one that receives datagrams.
+
+1. **`coalesced_segments_max` is 128**, and `Event.flags.segment` has seven bits.
+2. **A larger count is input and not an error of rotor's.** The first 128 datagrams go over, and the
+   rest are lost, as UDP may lose any datagram. No kernel is known to deliver one.
+3. **epoll's batch keeps its rule** of `coalesced_segments_max` events for each datagram. So a batch
+   of 8 now needs an array of 1,024 events, and an array of 256 events takes a batch of 2. The
+   alternative was to keep the limit and drop the rest of each larger send, which loses the same
+   datagrams of an honest local sender each time.
+
+The scenario is in `conformance_udp_coalesce.zig`: sends of 65 and of 128 datagrams arrive as one
+event each, on io_uring and on epoll.
