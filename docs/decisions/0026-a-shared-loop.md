@@ -292,3 +292,22 @@ The change adds no instruction to the fast path.
   so the program's own record that ends its loop halts at once.
 - **A library holds a `*SharedLoop`, not a `*Loop`.** It declares only the calls a library may
   make, and `tick`, `drain`, `deinit`, `cancel_all` and `discard_tasks` fail to compile on it.
+
+### Amendment of 2026-12-26: 32 pollers
+
+Question 1 proposed 8 pollers, because colibri and cocuyo needed one each. That count was for one
+object of each library. An identity server that shares one reactor holds an HTTP server, an exporter
+of traces, an email client and 8 clients that look up accounts. Each one is a colibri object with a
+deadline of its own, so each one needs a poller: 11 in total, before a database driver and a resolver.
+
+- **`pollers_max` is 32.** Camilo approved it on 2026-12-26. It is about three times what that server
+  needs.
+- **The cost is memory alone.** The table grows from 64 bytes to 256 bytes, and `Dispatch` from 104
+  bytes to 296 bytes, once in each reactor. `begin` calls the pollers that are added and reads no
+  free slot. The rows of `zig build work-gate` stay in their tolerance.
+- **A tick still calls each added poller.** 32 pollers cost 32 calls in each tick, about 45 ns by C5.
+  A program that holds many idle clients pays for each one.
+
+Rejected: **one poller that a library shares among its objects.** The library must then hold a list
+of its objects and their deadlines for each reactor. Each library writes that list again, and the
+reactor has it already.

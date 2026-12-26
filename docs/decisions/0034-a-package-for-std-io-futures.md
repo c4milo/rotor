@@ -806,7 +806,7 @@ Each other limit has a name in the package's `constants.zig`, or is one of rotor
 | the arguments and the result of a std task: 1,024 B and 512 B, as in decision 22's code | the same as with no fiber free |
 | `resumes_between_ticks_max`, 64 | the main context ticks with a wait of 0 |
 | the events that one tick returns: decision 22's `events_per_tick`, 64 | the reactor hands over the other events in the next tick, as for each caller of `tick` |
-| the reactor's pollers: `pollers_max`, 8 | `init` returns `PollersFull` |
+| the reactor's pollers: `pollers_max`, 32 | `init` returns `PollersFull` |
 | the calls out to one loop, and a ring's share of posts (decision 32) | `call` returns `CallsFull` or `MailboxFull` |
 | the ready list and the futex list | none: each holds a context at most once, so `count + 1` bounds it |
 
