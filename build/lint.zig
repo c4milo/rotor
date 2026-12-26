@@ -28,6 +28,7 @@ const canary_rules = [_][]const u8{
     "static-alignment",
     "global-state",
     "undefined-fill",
+    "standard-terms",
 };
 
 /// The most lines a hand-written file may hold (tools/lint/file_length.zig).
@@ -40,6 +41,7 @@ const canary_source =
     \\const other = @import("/canary/other.zig");
     \\var canary_allocator: std.mem.Allocator = undefined;
     \\var shared: u32 = 0;
+    \\const silence_ns = shared;
     \\pub fn canary(allocator: std.mem.Allocator) !void {
     \\    _ = allocator;
     \\    _ = std.time;

@@ -58,6 +58,8 @@ const imperative_exceptions = [_][]const u8{
 const trailer_keys = [_][]const u8{ "Signed-off-by", "Reviewed-by", "Refs", "Closes" };
 
 pub const config: pepegrillo.commit.Config = .{
+    .body_paragraphs_max = 3,
+    .body_words_max = 100,
     .scope_admits_digits = false,
     .trailer_keys = &trailer_keys,
     .known_scopes = &module_scopes,
