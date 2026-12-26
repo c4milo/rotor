@@ -370,8 +370,8 @@ was about to push.
   by hand: `zig build test`, the Linux gate, the race gate and the call gate on both processors;
   `zig build proofs` and
   `zig build tla` on x86-64 Linux; and `zig build lint-commits` on a pull request. The comparison
-  against libuv and libxev, held to `bench/baseline/echo.txt`, runs on both every night at
-  06:17 UTC and when started by hand. The cost probes run only
+  against libuv and libxev, held to `bench/baseline/echo.txt`, runs on both only when started
+  by hand: its nightly run is paused since 2026-12-26. The cost probes run only
   by hand, on x86-64. Zig is downloaded from
   ziglang.org by `.github/actions/zig`, Lean from its GitHub release and TLC from the tlaplus
   release, each checked against a pinned SHA-256; no third-party action runs. GitHub's own
