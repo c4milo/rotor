@@ -30,7 +30,7 @@
 #
 # The proofs and the models do not depend on the processor, so they run on x86-64 only.
 #
-# Two more jobs run only when asked. `comparison` runs every night and by hand, on both kinds of
+# Two more jobs run only when asked. `comparison` runs by hand (every night until 2026-12-26), on both kinds of
 # runner, and holds rotor's echo throughput against libuv and libxev to
 # `bench/baseline/echo.txt`. `costs` runs by hand, on x86-64 only.
 #
@@ -66,8 +66,11 @@ on:
         default: "[1]"
   # Every night at 06:17 UTC, for the comparison job below; every other job runs then too. The
   # minute is off the hour, when GitHub starts fewer scheduled runs late.
-  schedule:
-    - cron: "17 6 * * *"
+  #
+  # Paused on 2026-12-26, so the comparison starts by hand alone. To start the nightly run again,
+  # take the "# " off these two lines.
+  # schedule:
+  #   - cron: "17 6 * * *"
 
 permissions:
   contents: read
@@ -298,7 +301,7 @@ jobs:
               --port-base $((22100 + round * 200)) --directory zig-out/epoll-no-class-a
           done
 
-  # Every night, and when started by hand, on both kinds of runner: io_uring on both Linux
+  # When started by hand, on both kinds of runner: io_uring on both Linux
   # processors. It compares rotor against libuv and libxev in one run on one
   # runner, and holds the echo rows to `bench/baseline/echo.txt`, whose first sections were taken
   # from this job on 2026-09-22.
@@ -313,7 +316,7 @@ jobs:
       fail-fast: false
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
-        # A night runs the comparison once on each kind of runner. By hand it runs as often as
+        # The nightly run, when it is on, runs it once on each kind of runner. By hand it runs as often as
         # `comparison_runs` asks.
         run: ${{ fromJSON(inputs.comparison_runs || '[1]') }}
         include:
