@@ -134,7 +134,7 @@ Drain ==
 
 \* A tick with a wait of 0 hands over what the rings hold and returns without the handshake. A
 \* poller that returns true makes the wait 0 (decision 26), and so does a queued task (decision
-\* 27). `wait_bound` then gives null, `settle_to_sleep` sets no flag, and the tick does not block.
+\* 27). `wait_bound` then gives null, `prepare_to_sleep` sets no flag, and the tick does not block.
 \* The receiver can take this step at every tick, so the model also holds a loop that never sleeps.
 DrainNoWait ==
     /\ rpc = "drain"
@@ -143,7 +143,7 @@ DrainNoWait ==
     /\ checked' = {}
     /\ UNCHANGED <<tail, sleeping, offloadAsleep, wake, pc, owes>>
 
-\* The receiver tells its workers it is about to block (`Inbox.settle_to_sleep`).
+\* The receiver tells its workers it is about to block (`Inbox.prepare_to_sleep`).
 OffloadFlag ==
     /\ rpc = "offload_flag"
     /\ offloadAsleep' = TRUE
@@ -171,7 +171,7 @@ BeginSleep ==
     /\ checked' = {}
     /\ UNCHANGED <<tail, head, offloadAsleep, wake, pc, owes>>
 
-\* Then it looks at every sender's ring once more, one ring at a time (`Inbox.settle_to_sleep`). A
+\* Then it looks at every sender's ring once more, one ring at a time (`Inbox.prepare_to_sleep`). A
 \* message that is there ends the sleep before it starts. When every ring is empty it blocks.
 Recheck ==
     /\ rpc = "recheck"

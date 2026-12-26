@@ -263,7 +263,7 @@ too: the close's event comes after their events.
   held. A cancel of an operation on the pending list can cause that walk, which then ends nothing.
   A `close` walks the list when it holds an operation. Each walk visits each held operation once.
 - A loop may sleep with operations held. The flush holds one only when 256 are out, so a worker
-  owes the loop a result, and that worker's push wakes it. `Inbox.settle_to_sleep` asserts this.
+  owes the loop a result, and that worker's push wakes it. `Inbox.prepare_to_sleep` asserts this.
 - The caller's `submit` never has to queue more than 256 works for one loop at a time.
 
 ### How it is checked

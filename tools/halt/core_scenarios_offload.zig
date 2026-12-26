@@ -51,7 +51,7 @@ fn sleep_with_an_operation_held_and_none_out() void {
     var inbox = core.inbox.Inbox.init(null, &.{}, null);
     inbox.offload_in_flight.held = .{ .head = 0, .tail = 0, .count = 1 };
     scenario.reached_violation();
-    _ = inbox.settle_to_sleep(0, core.constants.ns_per_ms);
+    _ = inbox.prepare_to_sleep(0, core.constants.ns_per_ms);
 }
 
 /// Tables with one read submitted and taken off the pending list, as a backend's flush takes it

@@ -54,9 +54,9 @@ const Watcher = struct {
         defer watch.end();
         for (0..watch_checks_max) |_| {
             pause(watch_period_ns);
-            const stuck = watch.check() orelse continue;
-            watcher.checks = stuck.checks;
-            watcher.name = stuck.name orelse continue;
+            const stalled = watch.check() orelse continue;
+            watcher.checks = stalled.checks;
+            watcher.name = stalled.name orelse continue;
             break;
         }
         watcher.spinning.release.store(true, .release);
@@ -117,8 +117,8 @@ const Sleeper = struct {
             if (sleeper.done.load(.acquire)) return;
             pause(watch_period_ns);
             const checked_ns = clock_ns();
-            const stuck = watch.check() orelse continue;
-            const report: Report = .{ .since_ns = stuck.since_ns, .checked_ns = checked_ns };
+            const stalled = watch.check() orelse continue;
+            const report: Report = .{ .since_ns = stalled.since_ns, .checked_ns = checked_ns };
             sleeper.reports[sleeper.reports_len] = report;
             sleeper.reports_len += 1;
         }

@@ -281,7 +281,7 @@ a requirement.
    more name on the surface, and the ruling did not ask for it.*
 2. **A post does not make the descriptor readable, and neither does an offload worker's result.** A
    sender wakes a loop only when the loop said it would sleep, and a loop says so only inside a
-   tick that blocks (`Inbox.settle_to_sleep`, decision 12, point 6). A hosted loop never blocks in
+   tick that blocks (`Inbox.prepare_to_sleep`, decision 12, point 6). A hosted loop never blocks in
    a tick, so nothing wakes its host. Measured on both: a `Remote` posted to a hosted loop, the
    descriptor was not readable within 100 ms, and the next tick delivered the message. *Proposed:
    not built. A host that takes posts wakes on a period of its own. Building it means moving the

@@ -311,12 +311,12 @@ pub const Heartbeat = struct {
         beat_ns: u64, // the stamp that the last check saw
         checks: u32, // the checks in a row that saw that stamp
         /// Reads the heartbeat once. Returns the open turn when the last check saw it open too.
-        pub fn check(watcher: *Watch) ?Stuck;
+        pub fn check(watcher: *Watch) ?StalledTurn;
         /// Subtracts 1 from `watchers`. Call it before the loop's `deinit`.
         pub fn end(watcher: *Watch) void;
     };
 
-    pub const Stuck = struct {
+    pub const StalledTurn = struct {
         name: ?[*:0]const u8, // the callback that runs now; null for code outside a callback
         since_ns: u64, // the stamp that started the open turn
         checks: u32,
@@ -342,7 +342,7 @@ gives two equal old stamps and the next turn's name.
 
 Then `check` returns null when loads 1 and 3 differ, or when `beat_ns` is `asleep`. On a stamp
 that differs from `Watch.beat_ns`, it keeps the stamp, sets `checks` to 0, and returns null.
-Otherwise the turn stayed open for at least one period. It adds 1 to `checks` and returns a `Stuck`.
+Otherwise the turn stayed open for at least one period. It adds 1 to `checks` and returns a `StalledTurn`.
 
 `check` reads no clock. The program chooses the period. A turn of `n` periods or more is reported
 with `checks` of `n - 1` or more. So the program's limit is a count of checks, and the report is
@@ -513,7 +513,7 @@ until a flag is set. `check` names the callback, and the test thread then sets t
 
 **A model.** `spec/tla/heartbeat/` holds the order of section 4. In it, the stores of the loop and
 the loads of `check` take effect in any order that their memory orders allow. Its configuration
-must hold: a `Stuck` names a callback of the turn that it reports. One mutant drops the release
+must hold: a `StalledTurn` names a callback of the turn that it reports. One mutant drops the release
 order of the store of `running`, and one drops the acquire order of its load. Each must fail. No
 test on a real core makes that reorder on demand, so these mutations are measured against
 `zig build tla`.
@@ -599,7 +599,7 @@ review of the build (below). The code:
 
 - `src/core/shared_loop.zig`: `SharedLoop(Loop)`, the view, and `check`, which holds a view to its
   declarations. `rotor.SharedLoop` is the view of the public `Loop`, and `Loop.shared` returns it.
-- `src/core/stall.zig`: `Heartbeat`, `Watch`, `Stuck`, the turn check, and `name_of`.
+- `src/core/stall.zig`: `Heartbeat`, `Watch`, `StalledTurn`, the turn check, and `name_of`.
 - `src/core/statistics.zig`: `Stall`, and the fields `stalls`, `stall_ns_max` and `last_stall`.
 - `src/core/layout.zig`: `Layout.add` and `Layout.take` carve a line aligned to 128 bytes from the
   caller's memory, which is aligned to 64. Each backend's `memory_bytes` adds the heartbeat's line,

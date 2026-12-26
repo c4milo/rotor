@@ -311,7 +311,7 @@ pub const Inbox = struct {
     /// Tells the registry loop `receiver` is about to sleep, then looks at its mailboxes once more:
     /// a sender that posted before it saw the flag did not wake the loop, so the loop must not
     /// sleep on that message (decision 12, point 6). Returns the wait to sleep for, or null.
-    pub fn settle_to_sleep(inbox: *Inbox, receiver: LoopId, wait: ?u64) ?u64 {
+    pub fn prepare_to_sleep(inbox: *Inbox, receiver: LoopId, wait: ?u64) ?u64 {
         const bound = wait orelse return null;
         // A loop with an operation held for room sleeps only while a worker owes it a result, and
         // the worker's push wakes it. The flush holds an operation only when the count is at its

@@ -37,7 +37,7 @@ pub const HeartbeatView = opaque {
         /// The order of the loads: `beat_ns` with acquire order, `running` with acquire order, and
         /// `beat_ns` again. The loop stores each with release order. So when the two loads of
         /// `beat_ns` are equal, the name belongs to that turn (`spec/tla/heartbeat/`).
-        pub fn check(watcher: *Watch) ?Stuck {
+        pub fn check(watcher: *Watch) ?StalledTurn {
             const heartbeat = heartbeat_of(watcher.view);
             const first_ns = heartbeat.beat_ns.load(.acquire);
             const name = heartbeat.running.load(.acquire);
@@ -60,7 +60,7 @@ pub const HeartbeatView = opaque {
     };
 
     /// A turn that stayed open for at least one period of the watch.
-    pub const Stuck = struct {
+    pub const StalledTurn = struct {
         /// The callback that runs now, or null for code outside a callback: the program's own code
         /// between ticks, or the loop's work before a wait. Static data, as `Stall.name` is.
         name: ?[*:0]const u8,
@@ -89,16 +89,16 @@ const run_name: stall.Name = "library.Task.run";
 test "the view declares watch and the types of a watch, and no call that writes the heartbeat" {
     const declarations = @typeInfo(HeartbeatView).@"opaque".decls;
     try testing.expectEqual(@as(usize, 3), declarations.len);
-    inline for (.{ "watch", "Watch", "Stuck" }) |name| try testing.expect(@hasDecl(HeartbeatView, name));
+    inline for (.{ "watch", "Watch", "StalledTurn" }) |name| try testing.expect(@hasDecl(HeartbeatView, name));
 }
 
 test "a watch reports a turn that stays open, with the callback that runs, and counts the checks" {
     var heartbeat: Heartbeat = .init(null);
     var watch = view_of(&heartbeat).watch();
     defer watch.end();
-    const Stuck = HeartbeatView.Stuck;
+    const StalledTurn = HeartbeatView.StalledTurn;
     // Before the first tick the loop is asleep for a watch.
-    try testing.expectEqual(@as(?Stuck, null), watch.check());
+    try testing.expectEqual(@as(?StalledTurn, null), watch.check());
 
     // A null threshold counts no stall, so the turn check reads neither of these.
     var starts: [1]u64 = .{0};
@@ -107,11 +107,11 @@ test "a watch reports a turn that stays open, with the callback that runs, and c
     heartbeat.note_clock(&statistics, 700);
     heartbeat.enter(&run_name);
     // The first check of a turn keeps its stamp and reports nothing.
-    try testing.expectEqual(@as(?Stuck, null), watch.check());
-    const stuck = watch.check().?;
-    try testing.expectEqualStrings("library.Task.run", std.mem.span(stuck.name.?));
-    try testing.expectEqual(@as(u64, 700), stuck.since_ns);
-    try testing.expectEqual(@as(u32, 1), stuck.checks);
+    try testing.expectEqual(@as(?StalledTurn, null), watch.check());
+    const stalled = watch.check().?;
+    try testing.expectEqualStrings("library.Task.run", std.mem.span(stalled.name.?));
+    try testing.expectEqual(@as(u64, 700), stalled.since_ns);
+    try testing.expectEqual(@as(u32, 1), stalled.checks);
     try testing.expectEqual(@as(u32, 2), watch.check().?.checks);
 
     // The callback returned, and the program's own code holds the turn: no name.
@@ -120,13 +120,13 @@ test "a watch reports a turn that stays open, with the callback that runs, and c
 
     // A loop that moved starts the count again.
     heartbeat.note_clock(&statistics, 800);
-    try testing.expectEqual(@as(?Stuck, null), watch.check());
+    try testing.expectEqual(@as(?StalledTurn, null), watch.check());
     try testing.expectEqual(@as(u32, 1), watch.check().?.checks);
 
-    // A loop asleep in a kernel wait is never stuck.
+    // A loop asleep in a kernel wait is never stalled.
     heartbeat.note_asleep();
-    try testing.expectEqual(@as(?Stuck, null), watch.check());
-    try testing.expectEqual(@as(?Stuck, null), watch.check());
+    try testing.expectEqual(@as(?StalledTurn, null), watch.check());
+    try testing.expectEqual(@as(?StalledTurn, null), watch.check());
 }
 
 test "the watchers count the watches, so a loop can halt while one reads it" {

@@ -251,7 +251,7 @@ The tick steps are named S0 to S5, so that no step shares a name with the once r
 - **S3. The backend tick.** This step does not change. On kqueue it runs these steps:
   - `begin_tick` and the clock read;
   - the flush, the due timers, `offload.drain`, `drain_finished` and `drain_mailboxes`;
-  - `settle_to_sleep`, `arm_poll` and `kevent`;
+  - `prepare_to_sleep`, `arm_poll` and `kevent`;
   - a clock read after a wait that blocked;
   - the reap, the second drains and `expire_after_reap`.
 
