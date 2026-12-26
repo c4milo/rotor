@@ -96,7 +96,7 @@ pub fn build(b: *std.Build) void {
 
     const install_step = b.getInstallStep();
     const test_step = b.step("test", "Run the lint, then every module's unit tests");
-    test_step.dependOn(lint.add(b, .{
+    const lint_step = lint.add(b, .{
         .source_directories = &source_directories,
         .source_files = &examples.sources,
         .rule_directories = &lint_rule_directories,
@@ -109,7 +109,8 @@ pub fn build(b: *std.Build) void {
             .name = "lint",
             .root_module = tool_module(b, pepegrillo, "tools/lint/main.zig"),
         }),
-    }));
+    });
+    test_step.dependOn(lint_step);
 
     const unit_test_modules = [_]struct {
         name: []const u8,
@@ -214,6 +215,10 @@ pub fn build(b: *std.Build) void {
         .check = true,
     }).step);
     test_step.dependOn(fmt_step);
+
+    const pre_push_step = b.step("pre-push", "Run the quick checks that .githooks/pre-push runs");
+    pre_push_step.dependOn(fmt_step);
+    pre_push_step.dependOn(lint_step);
 }
 
 /// The macOS probe (decision 15). Unlike the io_uring probe it needs no container, because the

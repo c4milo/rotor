@@ -34,6 +34,7 @@ const rules = .{
     @import("static_alignment.zig"),
     @import("global_state.zig"),
     @import("undefined_fill.zig"),
+    @import("standard_terms.zig"),
 };
 
 const Linter = pepegrillo.lint.Linter(rules);
@@ -60,6 +61,7 @@ test "the registered rules are exactly the rules CLAUDE.md names" {
         "static-alignment",
         "global-state",
         "undefined-fill",
+        "standard-terms",
     };
     try testing.expectEqual(expected.len, Linter.count);
     inline for (rules, 0..) |rule, index| {

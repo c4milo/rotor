@@ -107,6 +107,10 @@ and its mutation is measured against the Linux gate.
 
 - Zig 0.16. One library, no binary, plus the harness under `bench/` and the programs under
   `examples/`.
+- **Use the standard term.** Before you name a thing, look up its term in the kernel, an RFC,
+  PostgreSQL or nginx: `idle_timeout_ns`, and not `silence_ns`. Make up a word only when no term
+  exists. The lint's standard-terms rule refuses the words that it knows, and a review asks about
+  each new name.
 - Names spell words out: `slot_bytes`, not `slot_sz`. Kernel vocabulary stays as the
   kernel spells it (`sqe`, `cqe`, `kevent`, `msg_ring`). One-letter names only for loop indices.
   `_bytes` and `_len` count bytes; `_max` names a limit.
@@ -261,8 +265,8 @@ was about to push.
 - Lint: `zig build lint` — cognitive complexity over `build.zig`, `build`, `src`, `tools` and the
   files `build/examples.zig` lists as `sources`, then the `tools/lint` rules: heap, determinism,
   unbounded-loop, relative-import, markdown, file-length, magic-numbers, defer-order,
-  unreleased-acquire, static-alignment, global-state and undefined-fill. A canary tree in
-  `build/lint.zig` proves every rule runs. global-state refuses a container-level `var` under `src/`
+  unreleased-acquire, static-alignment, global-state, undefined-fill and standard-terms. A
+  canary tree in `build/lint.zig` proves every rule runs. global-state refuses a container-level `var` under `src/`
   that is not `threadlocal`, outside the tests and `src/rotor/rotor_choice.zig`, the one value a
   process shares by design (non-negotiable 4, decision 20). undefined-fill refuses a function's
   local array set to `undefined` under `src/`, which ReleaseSafe fills on every call, unless its
