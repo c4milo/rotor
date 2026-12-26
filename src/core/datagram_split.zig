@@ -52,15 +52,20 @@ pub const Split = struct {
 
     /// Starts splitting `whole`, a receive's event that names a buffer of coalesced datagrams of
     /// `segment_bytes` each, and holds the buffer for every one. Returns false for a datagram that
-    /// is not coalesced, which goes over as it is.
+    /// is not coalesced, which goes over as it is. A sender on the same machine picks how many
+    /// datagrams one send holds, so a count past `coalesced_segments_max` is input and not an error
+    /// of rotor's: the datagrams past it are lost, as UDP may lose any.
     pub fn begin(split: *Split, whole: Event, segment_bytes: u32, holders: []u8) bool {
         assert(!split.pending());
         assert(whole.flags.buffer);
         assert(whole.result >= 0);
-        const segments = segments_of(@intCast(whole.result), segment_bytes);
-        if (segments == 1) return false;
+        const total: u32 = @intCast(whole.result);
+        const sent = segments_of(total, segment_bytes);
+        if (sent == 1) return false;
+        const segments = @min(sent, constants.coalesced_segments_max);
         buffer_group.hold(holders, whole.flags.buffer_id, segments);
         split.* = .{ .whole = whole, .segment_bytes = segment_bytes, .segments = segments, .next = 0 };
+        split.whole.result = @intCast(@min(total, segments * segment_bytes));
         return true;
     }
 
@@ -131,7 +136,7 @@ test "a coalesced datagram splits into one event per datagram, the last one shor
     for (events[0..3], 0..) |event, index| {
         try testing.expectEqual(@as(u64, 7), event.user_data);
         try testing.expectEqual(@as(u16, 2), event.flags.buffer_id);
-        try testing.expectEqual(@as(u6, @intCast(index)), event.flags.segment);
+        try testing.expectEqual(@as(u7, @intCast(index)), event.flags.segment);
         try testing.expect(event.flags.more);
     }
     try testing.expectEqual(@as(i32, 1000), events[0].result);
@@ -149,8 +154,26 @@ test "the last event of a split is final when the coalesced datagram's was, and 
     try testing.expect(split.pending());
     try testing.expectEqual(@as(u32, 1), split.take(&one));
     try testing.expect(!one[0].flags.more);
-    try testing.expectEqual(@as(u6, 2), one[0].flags.segment);
+    try testing.expectEqual(@as(u7, 2), one[0].flags.segment);
     try testing.expect(!split.pending());
+}
+
+test "a coalesced datagram of the most datagrams splits whole, and the datagrams past them are lost" {
+    const segments_max = constants.coalesced_segments_max;
+    for ([_]u32{ segments_max, segments_max + 1 }) |sent| {
+        var holders: [4]u8 = @splat(0);
+        var split: Split = .idle;
+        try testing.expect(split.begin(coalesced(@intCast(sent * 10), true), 10, &holders));
+        try testing.expectEqual(segments_max, holders[test_buffer_id]);
+        var events: [segments_max + 1]Event = undefined;
+        try testing.expectEqual(segments_max, split.take(&events));
+        try testing.expect(!split.pending());
+        for (events[0..segments_max], 0..) |event, index| {
+            try testing.expectEqual(index, event.flags.segment);
+            try testing.expectEqual(10, event.result);
+            try testing.expectEqual(index + 1 == segments_max, buffer_group.release(&holders, test_buffer_id));
+        }
+    }
 }
 
 test "a datagram that is not coalesced is not split and holds nothing" {

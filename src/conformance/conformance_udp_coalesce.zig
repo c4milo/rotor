@@ -183,7 +183,7 @@ test "the datagrams of a coalesced one that do not fit a tick's events come in t
         var one: [1]Event = undefined;
         if (try harness.loop.tick(&one, 10 * core.constants.ns_per_ms) == 0) continue;
         if (one[0].user_data != 1) continue;
-        try testing.expectEqual(@as(u6, @intCast(segments)), one[0].flags.segment);
+        try testing.expectEqual(@as(u7, @intCast(segments)), one[0].flags.segment);
         try testing.expectEqual(@as(usize, 10), harness.loop.datagram(group, one[0]).bytes.len);
         harness.loop.give_back_buffer(group, one[0].flags.buffer_id);
         segments += 1;
@@ -211,7 +211,7 @@ fn first_segment(harness: *Harness, group: core.BufferGroup, pair: Pair) !core.H
         var one: [1]Event = undefined;
         if (try harness.loop.tick(&one, 10 * core.constants.ns_per_ms) == 0) continue;
         try testing.expectEqual(@as(u64, 1), one[0].user_data);
-        try testing.expectEqual(@as(u6, 0), one[0].flags.segment);
+        try testing.expectEqual(@as(u7, 0), one[0].flags.segment);
         harness.loop.give_back_buffer(group, one[0].flags.buffer_id);
         return handles[0];
     }
@@ -243,7 +243,7 @@ test "a tick does not block while datagrams of a coalesced one wait to be handed
             std.debug.print("the tick waited {d} ms with a split pending\n", .{waited_ns / core.constants.ns_per_ms});
             return error.TestUnexpectedResult;
         }
-        try testing.expectEqual(@as(u6, @intCast(segment)), one[0].flags.segment);
+        try testing.expectEqual(@as(u7, @intCast(segment)), one[0].flags.segment);
         harness.loop.give_back_buffer(group, one[0].flags.buffer_id);
     }
     try end(&harness, handle);
@@ -397,10 +397,52 @@ test "a socket whose group cannot hold a coalesced datagram does not coalesce, s
         try testing.expect(!delivery.from.flags.truncated);
         try testing.expectEqualSlices(u8, payload[received * segment_bytes ..][0..segment_bytes], delivery.bytes);
         // Each datagram has a buffer of its own: the receive turned coalescing off.
-        try testing.expectEqual(@as(u6, 0), event.flags.segment);
+        try testing.expectEqual(@as(u7, 0), event.flags.segment);
         harness.loop.give_back_buffer(group, event.flags.buffer_id);
         received += 1;
     }
     try testing.expectEqual(@as(u32, 3), received);
     try end(&harness, handle);
+}
+
+/// The datagrams of the two largest sends that a test makes: one more than GRO joins, which is also
+/// one more than `segments_max`, and the most that Linux takes.
+const program_segments = [_]u32{ 65, 128 };
+const program_segment_bytes = 10;
+
+/// Makes each send of `sender` a segmented one, as another program on the machine may with a call
+/// of its own. rotor's own sends stop at `segments_max`.
+fn cut_every_send(sender: core.Descriptor) !void {
+    const segment_bytes: c_int = program_segment_bytes;
+    try std.posix.setsockopt(sender, std.os.linux.IPPROTO.UDP, std.os.linux.UDP.SEGMENT, std.mem.asBytes(&segment_bytes));
+}
+
+test "more datagrams in one send than GRO joins arrive as one event each" {
+    if (conformance.unsupported()) return error.SkipZigTest;
+    if (!linux) return;
+    for (program_segments) |segments| {
+        var harness: Harness = undefined;
+        try harness.init(0, null);
+        defer harness.deinit();
+        const group = try harness.loop.reserve_buffer_group();
+        try harness.loop.provide_datagram_buffers(group, &large_memory, group_buffers, large_buffer_bytes, shape);
+        const pair = try Pair.open_default();
+        defer pair.close();
+        try cut_every_send(pair.sender);
+        var payload: [core.constants.coalesced_segments_max * program_segment_bytes]u8 = undefined;
+        for (&payload, 0..) |*byte, offset| byte.* = @intCast(offset / program_segment_bytes);
+        var storage: [core.constants.coalesced_segments_max + 1]Event = undefined;
+        const events = storage[0 .. segments + 1];
+        const handle = try exchange(&harness, group, pair, payload[0 .. segments * program_segment_bytes], 0, events);
+        var received: u8 = 0;
+        for (events) |event| {
+            if (event.user_data != 1) continue;
+            const expected: [program_segment_bytes]u8 = @splat(received);
+            try testing.expectEqualSlices(u8, &expected, harness.loop.datagram(group, event).bytes);
+            harness.loop.give_back_buffer(group, event.flags.buffer_id);
+            received += 1;
+        }
+        try testing.expectEqual(segments, received);
+        try end(&harness, handle);
+    }
 }
