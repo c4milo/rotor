@@ -61,10 +61,9 @@ pub const Start = struct {
     named_groups: *const scheduling.NamedTable,
 };
 
-/// The reactor's state, which each reactor holds beside its loop. Size 104 B, alignment 8: the
-/// bytes of the `Dispatch` that `Tables` held at v0.10.0, less the count of outstanding callbacks
-/// and the stored limit, which the core's `Tables` holds now, and with the pointer to the groups,
-/// the loop's id and whether its registry is a group's.
+/// The reactor's state, which each reactor holds beside its loop. Size 296 B, alignment 8: 256 B of
+/// pointers to pollers, and 40 B that hold the rest. A tick reads the pointers of the pollers that
+/// are added and no others, so a free slot costs memory alone.
 pub const Dispatch = struct {
     pollers: [constants.pollers_max]*Poller,
     /// The task queue of `.default` (decision 27).
@@ -279,7 +278,7 @@ pub const Dispatch = struct {
 };
 
 comptime {
-    assert(@sizeOf(Dispatch) == 104);
+    assert(@sizeOf(Dispatch) == 296);
     assert(@alignOf(Dispatch) == 8);
 }
 

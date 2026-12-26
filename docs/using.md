@@ -893,7 +893,7 @@ A poller is work that is not one operation, such as a batch of sends to flush, o
 - While a poller is added, a record or a task that ran in a tick, or a wake that a tick took, makes
   the stored limit `.now`. The next tick then calls the pollers before it waits.
 - `remove_poller` removes one. When it removes the last, the stored limit goes back to `.none`.
-- At most `pollers_max` (8) pollers. One more returns `error.PollersFull`.
+- At most `pollers_max` (32) pollers. One more returns `error.PollersFull`.
 
 A library that another thread wakes keeps a flag, a `std.atomic.Value(bool)`, in its own struct,
 and reads it in its poller with acquire order. The other thread stores the flag with release
@@ -1274,7 +1274,7 @@ Every limit is a named constant in `rotor.constants`, or in a backend's own `con
 | ticks of one `drain` | `drain_rounds_max`, 1,024 |
 | messages queued from one loop to another (kqueue) | `mailbox_messages`, 256 |
 | registrations in, readiness out, per tick (kqueue) | `changes_max`, `readiness_max`, 256 |
-| pollers per reactor | `pollers_max`, 8 |
+| pollers per reactor | `pollers_max`, 32 |
 | tasks that one tick runs | `tasks_per_tick_max`, 64 |
 | tasks queued in one scheduling group | `tasks_queued_max`, 65,536 |
 | scheduling group ids per reactor, `.default` included | `scheduling_groups_max`, 16 |

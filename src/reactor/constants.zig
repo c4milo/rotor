@@ -34,9 +34,10 @@ pub const message_tag_call = core.constants.message_tag_call;
 /// `core.constants.message_tag_return`.
 pub const message_tag_return = core.constants.message_tag_return;
 
-/// The most pollers one reactor may hold (decision 26). colibri and cocuyo need one each today. The
-/// reactor keeps a pointer for each, 64 bytes at 8, and calls each one in every tick.
-pub const pollers_max: u8 = 8;
+/// The most pollers one reactor may hold (decision 26, amendment of 2026-12-26). An HTTP server, each
+/// HTTP client, a database driver and a resolver need one each. The reactor keeps a pointer for each,
+/// 256 bytes at 32, and a tick calls only those that are added.
+pub const pollers_max: u8 = 32;
 
 comptime {
     std.debug.assert(pollers_max >= 1);
