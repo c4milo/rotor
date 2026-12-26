@@ -76,7 +76,7 @@ pub const SendError = error{ LoopNotFound, MailboxFull };
 
 /// Pushes `message` into the ring `sender` has to `target`. Answers the descriptor that wakes the
 /// target when the target said it would sleep, and null when it is awake: the caller makes its own
-/// backend's wake call with it (decision 12, point 6). The target's `settle_to_sleep` reads the
+/// backend's wake call with it (decision 12, point 6). The target's `prepare_to_sleep` reads the
 /// rings again after it sets the flag, so a message pushed before it saw the flag is found anyway.
 pub fn send(
     registry: *mailbox.Registry,

@@ -701,12 +701,12 @@ var watch = watcher.heartbeat.watch();
 defer watch.end();
 for (0..checks_max) |_| {
     watcher.io.sleep(.fromMilliseconds(period_ms), .awake) catch return;
-    const stuck = watch.check() orelse continue;
-    if (stuck.checks < checks_limit) continue;
+    const stalled = watch.check() orelse continue;
+    if (stalled.checks < checks_limit) continue;
 ```
 
 `check` reads no clock. It returns null when the loop moved since the last check, when the loop
-sleeps in a kernel wait, and on the first check of a turn. Otherwise it returns a `Heartbeat.Stuck`:
+sleeps in a kernel wait, and on the first check of a turn. Otherwise it returns a `Heartbeat.StalledTurn`:
 the name of the callback that runs now, or null for code outside a callback, the stamp that
 started the turn, and `checks`, the checks in a row after the first that saw the turn open. A turn
 of `n` periods or more is reported with `checks` of `n - 1` or more, so a program's limit is a count

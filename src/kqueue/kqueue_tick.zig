@@ -70,9 +70,9 @@ pub fn tick(loop: *Loop, events: []Event, wait_ns: u64) TickError!u32 {
         produced += drain_mailboxes(loop, mailboxes, events[produced .. events.len - first.kernel_min]);
     }
 
-    // `settle_to_sleep` answers null at once for a tick with no bound.
+    // `prepare_to_sleep` answers null at once for a tick with no bound.
     const bound = block_bound(loop, produced, wait_ns);
-    const wait = loop.settle_to_sleep(bound);
+    const wait = loop.prepare_to_sleep(bound);
     // A tick that blocks is in no turn, from here to the stamp after the wait (decision 28).
     if (wait != null) tables.note_asleep();
     const room = @min(events.len - produced, constants.readiness_max);

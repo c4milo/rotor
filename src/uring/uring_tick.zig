@@ -55,7 +55,7 @@ pub fn tick(loop: *Loop, events: []Event, wait_ns: u64) TickError!u32 {
     // poll of the spin of decision 13 keeps it for the tick that ends the spin.
     const limit = if (produced == 0) wait_for(loop, wait_ns) else null;
     const blocks = limit != null and !loop.inbox.take_handed();
-    const wait = if (blocks) loop.settle_to_sleep(limit) else null;
+    const wait = if (blocks) loop.prepare_to_sleep(limit) else null;
     // A tick that blocks is in no turn, from here to the stamp after the wait (decision 28).
     if (wait != null) tables.note_asleep();
     const entering = enter_bounded(loop, wait);

@@ -216,15 +216,15 @@ test "results wait in the rings until the loop drains, and one drain takes them 
     try testing.expect(!offload_module.pending(&loop_fixture.loop));
 }
 
-test "a loop with a result waiting does not settle to sleep, and says so through the flag" {
-    // `settle_to_sleep` is what the handshake below models, and modelling it is not testing it.
+test "a loop with a result waiting does not go to sleep, and says so through the flag" {
+    // `prepare_to_sleep` is what the handshake below models, and modelling it is not testing it.
     // These two assertions are on the loop's own function: the flag it publishes, and the re-read
     // that stops it sleeping on a result a worker pushed before it could see the flag.
     loop_fixture.init();
     const ring = &loop_fixture.loop.inbox.completions[0];
 
-    // Nothing waiting: the loop settles, and the workers are told so.
-    try testing.expectEqual(@as(?u64, 1000), loop_fixture.loop.settle_to_sleep(1000));
+    // Nothing waiting: the loop prepares to sleep, and the workers are told so.
+    try testing.expectEqual(@as(?u64, 1000), loop_fixture.loop.prepare_to_sleep(1000));
     try testing.expect(loop_fixture.loop.inbox.offload_asleep.load(.seq_cst));
     loop_fixture.loop.wake_up();
     try testing.expect(!loop_fixture.loop.inbox.offload_asleep.load(.seq_cst));
@@ -232,11 +232,11 @@ test "a loop with a result waiting does not settle to sleep, and says so through
     // A result waiting: the loop refuses to sleep, which is the lost wake this prevents.
     try testing.expect(ring.push(.{ .tag = 0, .payload = 0 }));
     try testing.expect(offload_module.pending(&loop_fixture.loop));
-    try testing.expectEqual(@as(?u64, null), loop_fixture.loop.settle_to_sleep(1000));
+    try testing.expectEqual(@as(?u64, null), loop_fixture.loop.prepare_to_sleep(1000));
 
     // A caller that was not going to wait is never made to publish anything.
     loop_fixture.loop.wake_up();
-    try testing.expectEqual(@as(?u64, null), loop_fixture.loop.settle_to_sleep(null));
+    try testing.expectEqual(@as(?u64, null), loop_fixture.loop.prepare_to_sleep(null));
 }
 
 // The sleep handshake, on the primitive alone. Everything above this line reaches `Work.run` or the
@@ -309,7 +309,7 @@ const Handshake = struct {
         return false;
     }
 
-    /// The consumer: what `Loop.settle_to_sleep` does, then the blocking wait, then `wake_up`.
+    /// The consumer: what `Loop.prepare_to_sleep` does, then the blocking wait, then `wake_up`.
     fn consume(handshake: *Handshake) void {
         var out: [1]core.Message = undefined;
         while (handshake.received < handshake_rounds) {
@@ -317,7 +317,7 @@ const Handshake = struct {
                 handshake.received += 1;
                 continue;
             }
-            // `settle_to_sleep`: publish, then look once more. A message that arrived before the
+            // `prepare_to_sleep`: publish, then look once more. A message that arrived before the
             // producer could see the flag is found here, and the loop does not sleep on it.
             handshake.asleep.store(true, .seq_cst);
             if (!handshake.ring.is_empty()) {
@@ -338,7 +338,7 @@ const Handshake = struct {
 
 var sleep_handshake: Handshake align(@alignOf(Handshake)) = undefined;
 
-test "no offload wake is lost: a worker wakes a loop that has settled to sleep" {
+test "no offload wake is lost: a worker wakes a loop that went to sleep" {
     sleep_handshake = .{};
     sleep_handshake.ring.init();
 

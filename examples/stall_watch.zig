@@ -49,11 +49,11 @@ const Watcher = struct {
         defer watch.end();
         for (0..checks_max) |_| {
             watcher.io.sleep(.fromMilliseconds(period_ms), .awake) catch return;
-            const stuck = watch.check() orelse continue;
-            if (stuck.checks < checks_limit) continue;
-            watcher.name = stuck.name;
+            const stalled = watch.check() orelse continue;
+            if (stalled.checks < checks_limit) continue;
+            watcher.name = stalled.name;
             std.debug.print("stall_watch: {s} has held the loop for {d} checks\n", .{
-                stuck.name orelse "code outside a callback", stuck.checks,
+                stalled.name orelse "code outside a callback", stalled.checks,
             });
             watcher.reported.store(true, .release);
             return;
