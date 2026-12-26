@@ -112,7 +112,7 @@ pub const Frames = struct {
     }
 
     /// The bytes from `address` to the end of its chunk: the room a frame written there has.
-    pub fn room(frames: *const Frames, address: u64) []u8 {
+    pub fn buffer(frames: *const Frames, address: u64) []u8 {
         const index = frames.index_of(address);
         const end = frame_base(index) + constants.frame_bytes;
         const start: usize = @intCast(address);
@@ -164,6 +164,6 @@ test "a frame's bytes and its room stay inside its chunk" {
     const bytes = frames.bytes(frame);
     try testing.expectEqual(@as(usize, 100), bytes.len);
     try testing.expectEqual(@intFromPtr(&test_memory) + 2048 + 256, @intFromPtr(bytes.ptr));
-    try testing.expectEqual(@as(usize, 2048 - 256), frames.room(frame.address).len);
-    try testing.expectEqual(@as(usize, 2048), frames.room(7 * 2048).len);
+    try testing.expectEqual(@as(usize, 2048 - 256), frames.buffer(frame.address).len);
+    try testing.expectEqual(@as(usize, 2048), frames.buffer(7 * 2048).len);
 }

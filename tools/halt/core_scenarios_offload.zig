@@ -51,7 +51,7 @@ fn sleep_with_an_operation_held_and_none_out() void {
     var inbox = core.inbox.Inbox.init(null, &.{}, null);
     inbox.offload_in_flight.held = .{ .head = 0, .tail = 0, .count = 1 };
     scenario.reached_violation();
-    _ = inbox.settle_to_sleep(0, core.constants.ns_per_ms);
+    _ = inbox.prepare_to_sleep(0, core.constants.ns_per_ms);
 }
 
 /// Tables with one read submitted and taken off the pending list, as a backend's flush takes it
@@ -73,7 +73,7 @@ fn hand_out_nowhere(tables: *core.Tables, index: u32, slot: *Slot) void {
 }
 
 /// A hold with room. The flush holds an operation only at the limit, and `may_sleep` depends on it.
-fn hold_an_operation_while_there_is_room() void {
+fn hold_an_operation_while_there_is_capacity() void {
     var tables: core.Tables = undefined;
     const index = queued_read(&tables);
     var in_flight: InFlight = .empty;
@@ -189,7 +189,7 @@ pub const scenarios = [_]scenario.Scenario{
     },
     .{
         .name = "offload: hold an operation while there is room",
-        .run = hold_an_operation_while_there_is_room,
+        .run = hold_an_operation_while_there_is_capacity,
     },
     .{
         .name = "offload: note a cancel that marked nothing",

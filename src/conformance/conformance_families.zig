@@ -190,9 +190,9 @@ fn cross(
 ) !Received {
     try harness.submit(&.{Operation.send_to(send_user_data, socket, expected.bytes, out)}, &.{});
     var sent = false;
-    var heard: ?Received = null;
+    var received: ?Received = null;
     var taken: u32 = 0;
-    while (!sent or heard == null) : (taken += 1) {
+    while (!sent or received == null) : (taken += 1) {
         if (taken == crossing_events_max) return error.EventsMissing;
         var events: [1]Event = undefined;
         try harness.collect(&events);
@@ -201,11 +201,11 @@ fn cross(
             try testing.expectEqual(@as(u32, @intCast(expected.bytes.len)), sent_bytes);
             sent = true;
         } else if (try take(harness, groups, &events[0], expected)) |from| {
-            try testing.expect(heard == null);
-            heard = from;
+            try testing.expect(received == null);
+            received = from;
         }
     }
-    return heard.?;
+    return received.?;
 }
 
 /// Gives back the buffer of a receive's `event`. It hands back what the datagram carried when its
@@ -259,17 +259,17 @@ fn question_and_answer(loopback: *const Address) !void {
         .ecn = .ect0,
         .flags = .{ .peer = true, .ecn = true },
     };
-    const heard = try cross(&harness, groups, pair.sender, &asked, user_data_question, &.{
+    const received = try cross(&harness, groups, pair.sender, &asked, user_data_question, &.{
         .bytes = question,
         .from = &sender_address,
         .receive_user_data = user_data_receiver,
     });
-    try expect_received(&heard, &sender_address, loopback);
-    try testing.expect(heard.flags.ecn);
-    try testing.expectEqual(core.datagram.Ecn.ect0, heard.ecn);
+    try expect_received(&received, &sender_address, loopback);
+    try testing.expect(received.flags.ecn);
+    try testing.expectEqual(core.datagram.Ecn.ect0, received.ecn);
 
     // The answer goes back from the address the question was sent to, unmarked.
-    const reply = Outbound.reply_to(&heard);
+    const reply = Outbound.reply_to(&received);
     const answered = try cross(&harness, groups, pair.receiver, &reply, user_data_answer, &.{
         .bytes = answer,
         .from = &pair.address,
@@ -360,16 +360,16 @@ test "a socket bound to :: carries an IPv4 peer's codepoint both ways" {
         .flags = .{ .peer = true, .ecn = true },
     };
     const client_mapped = Address.ipv6(mapped_loopback, client_port, 0);
-    const heard = try cross(&harness, groups, client, &asked, user_data_question, &.{
+    const received = try cross(&harness, groups, client, &asked, user_data_question, &.{
         .bytes = question,
         .from = &client_mapped,
         .receive_user_data = user_data_receiver,
     });
-    try testing.expect(heard.flags.ecn);
-    try testing.expectEqual(core.datagram.Ecn.ect0, heard.ecn);
+    try testing.expect(received.flags.ecn);
+    try testing.expectEqual(core.datagram.Ecn.ect0, received.ecn);
 
     // The answer goes to the mapped address, marked too.
-    var reply = Outbound.reply_to(&heard);
+    var reply = Outbound.reply_to(&received);
     reply.ecn = .ect0;
     reply.flags.ecn = true;
     const server4 = Address.ipv4(.{ 127, 0, 0, 1 }, server_port);

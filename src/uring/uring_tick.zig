@@ -43,7 +43,7 @@ pub fn tick(loop: *Loop, events: []Event, wait_ns: u64) TickError!u32 {
         true,
         loop.inbox.registry != null,
         constants.own_entries_max,
-        constants.kernel_room_max,
+        constants.kernel_events_max,
     );
     var produced = first.produced;
     produced += loop.drain_mailboxes(events[produced .. events.len - first.kernel_min]);
@@ -55,7 +55,7 @@ pub fn tick(loop: *Loop, events: []Event, wait_ns: u64) TickError!u32 {
     // poll of the spin of decision 13 keeps it for the tick that ends the spin.
     const limit = if (produced == 0) wait_for(loop, wait_ns) else null;
     const blocks = limit != null and !loop.inbox.take_handed();
-    const wait = if (blocks) loop.settle_to_sleep(limit) else null;
+    const wait = if (blocks) loop.prepare_to_sleep(limit) else null;
     // A tick that blocks is in no turn, from here to the stamp after the wait (decision 28).
     if (wait != null) tables.note_asleep();
     const entering = enter_bounded(loop, wait);
@@ -452,7 +452,7 @@ test "a tick whose enter fails after it produced events returns them, and the ne
 
 /// Rounds of the test below. Each round is one more chance for the kernel to end a wait with no
 /// completion posted, which it does only under load (tools/stress_test.sh).
-const no_room_rounds = 16;
+const full_ring_rounds = 16;
 
 test "a tick with no room for the wait timer waits for the completion that ends its wait" {
     if (builtin.os.tag != .linux) return error.SkipZigTest;
@@ -465,7 +465,7 @@ test "a tick with no room for the wait timer waits for the completion that ends 
     var events: [4]Event = undefined;
     const timeout_ns = 2 * core.constants.ns_per_ms;
     const timeout: linux.kernel_timespec = .{ .sec = 0, .nsec = timeout_ns };
-    for (0..no_room_rounds) |_| {
+    for (0..full_ring_rounds) |_| {
         const filler = loop.ring.get_sqe().?;
         filler.prep_nop();
         filler.flags |= linux.IOSQE_CQE_SKIP_SUCCESS;

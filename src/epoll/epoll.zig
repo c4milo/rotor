@@ -386,8 +386,8 @@ pub const Loop = struct {
     }
 
     /// Tells the registry and the offload's workers this loop is about to sleep: `core.inbox`'s.
-    pub fn settle_to_sleep(loop: *Loop, wait: ?u64) ?u64 {
-        return loop.inbox.settle_to_sleep(loop.tables.id, wait);
+    pub fn prepare_to_sleep(loop: *Loop, wait: ?u64) ?u64 {
+        return loop.inbox.prepare_to_sleep(loop.tables.id, wait);
     }
 
     /// Tells the registry, and the offload's workers, that the loop is awake again.

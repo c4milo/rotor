@@ -121,8 +121,8 @@ test "a loop with no registry drains no mailbox and sleeps for the wait it was g
     try testing.expectEqual(@as(u32, 0), loop.drain_mailboxes(&events));
     // No registry and no offload, so nothing can hold a message back: the wait passes through.
     const wait = core.constants.ns_per_ms;
-    try testing.expectEqual(@as(?u64, wait), loop.settle_to_sleep(wait));
-    try testing.expectEqual(@as(?u64, null), loop.settle_to_sleep(null));
+    try testing.expectEqual(@as(?u64, wait), loop.prepare_to_sleep(wait));
+    try testing.expectEqual(@as(?u64, null), loop.prepare_to_sleep(null));
     try testing.expect(!loop.inbox.sleeping);
     loop.wake_up();
     try testing.expect(!loop.inbox.sleeping);
@@ -146,19 +146,19 @@ test "a loop with a registry says it sleeps, and a message already posted keeps 
     loop.init_tables(&memory, &options);
 
     const wait = core.constants.ns_per_ms;
-    try testing.expectEqual(@as(?u64, wait), loop.settle_to_sleep(wait));
+    try testing.expectEqual(@as(?u64, wait), loop.prepare_to_sleep(wait));
     try testing.expect(loop.inbox.sleeping);
     try testing.expect(registry.must_wake(receiver));
     loop.wake_up();
     try testing.expect(!loop.inbox.sleeping);
     try testing.expect(!registry.must_wake(receiver));
 
-    // A sender pushes before the loop settles, so the loop must not sleep on that message.
+    // A sender pushes before the loop prepares to sleep, so the loop must not sleep.
     const payload = 0x5ec0_1234;
     const tag = 7;
     const message: core.Message = .{ .tag = tag, .payload = payload };
     try testing.expect(registry.mailbox(sender, receiver).push(message));
-    try testing.expectEqual(@as(?u64, null), loop.settle_to_sleep(wait));
+    try testing.expectEqual(@as(?u64, null), loop.prepare_to_sleep(wait));
 
     var events: [4]Event = undefined;
     try testing.expectEqual(@as(u32, 1), loop.drain_mailboxes(&events));

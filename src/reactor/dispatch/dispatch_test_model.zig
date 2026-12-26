@@ -169,12 +169,12 @@ pub const Model = struct {
     }
 
     /// What the loop has outstanding: the operations with a record in flight and the queued tasks (P7).
-    pub fn owed(model: *const Model) u32 {
+    pub fn pending_callbacks(model: *const Model) u32 {
         return model.in_flight_count + model.queue_len;
     }
 
     pub fn idle(model: *const Model) bool {
-        return model.poller_count == 0 and model.owed() == 0;
+        return model.poller_count == 0 and model.pending_callbacks() == 0;
     }
 
     /// Calls each poller in table order and returns the wait: 0 when a poller worked or a

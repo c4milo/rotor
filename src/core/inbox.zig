@@ -111,13 +111,13 @@ pub fn take_reserved(
     var sender: usize = first;
     for (0..loops) |_| {
         if (sender != receiver) {
-            const room = @min(events.len - visit.written, constants.messages_per_drain);
-            if (room == 0) {
+            const capacity = @min(events.len - visit.written, constants.messages_per_drain);
+            if (capacity == 0) {
                 inbox.sender_cursor = @intCast(sender);
                 break;
             }
             taker.sender = @intCast(sender);
-            take_visit(registry.mailbox(@intCast(sender), receiver), &visit, @intCast(room), &taker);
+            take_visit(registry.mailbox(@intCast(sender), receiver), &visit, @intCast(capacity), &taker);
         }
         sender += 1;
         if (sender == loops) sender = 0;
@@ -131,9 +131,9 @@ pub fn take_reserved(
 /// The visit of one ring on the slow path: each message of a caller's tag writes an event, and each
 /// reserved tag goes to the taker. The slots are the drain's until the ring takes them back, so
 /// the reserved ones are read again before the release.
-fn take_visit(ring: *Mailbox, visit: *Visit, room: u32, taker: *Taker) void {
+fn take_visit(ring: *Mailbox, visit: *Visit, capacity: u32, taker: *Taker) void {
     const before = visit.written;
-    const peeked = ring.peek_each(room, visit, Visit.write);
+    const peeked = ring.peek_each(capacity, visit, Visit.write);
     if (peeked.count == 0) return;
     if (visit.written - before != peeked.count) {
         for (0..peeked.count) |offset| {
@@ -229,8 +229,8 @@ pub const Inbox = struct {
         var visit: Visit = .{ .out = events };
         for (0..registry.loop_count()) |sender| {
             if (sender == receiver) continue;
-            const room = @min(events.len - visit.written, constants.messages_per_drain);
-            if (room == 0) {
+            const capacity = @min(events.len - visit.written, constants.messages_per_drain);
+            if (capacity == 0) {
                 inbox.sender_cursor = @intCast(sender);
                 break;
             }
@@ -239,7 +239,7 @@ pub const Inbox = struct {
             // An empty ring costs a visit and no room.
             const ring = registry.mailbox(@intCast(sender), receiver);
             const before = visit.written;
-            const peeked = ring.peek_each(@intCast(room), &visit, Visit.write);
+            const peeked = ring.peek_each(@intCast(capacity), &visit, Visit.write);
             if (peeked.count == 0) continue;
             // A ring that gave more messages than events holds a reserved tag.
             if (visit.written - before != peeked.count) return take(inbox, receiver, events, @intCast(sender), before);
@@ -267,15 +267,15 @@ pub const Inbox = struct {
         for (0..loops) |_| {
             if (sender == loops) sender = 0;
             if (sender != receiver) {
-                const room = @min(events.len - visit.written, constants.messages_per_drain);
-                if (room == 0) {
+                const capacity = @min(events.len - visit.written, constants.messages_per_drain);
+                if (capacity == 0) {
                     inbox.sender_cursor = @intCast(sender);
                     break;
                 }
                 // The visit of one ring, as `drain_mailboxes` writes it.
                 const ring = registry.mailbox(@intCast(sender), receiver);
                 const before = visit.written;
-                const peeked = ring.peek_each(@intCast(room), &visit, Visit.write);
+                const peeked = ring.peek_each(@intCast(capacity), &visit, Visit.write);
                 if (peeked.count != 0) {
                     if (visit.written - before != peeked.count) return take(inbox, receiver, events, @intCast(sender), before);
                     ring.release(peeked);
@@ -311,7 +311,7 @@ pub const Inbox = struct {
     /// Tells the registry loop `receiver` is about to sleep, then looks at its mailboxes once more:
     /// a sender that posted before it saw the flag did not wake the loop, so the loop must not
     /// sleep on that message (decision 12, point 6). Returns the wait to sleep for, or null.
-    pub fn settle_to_sleep(inbox: *Inbox, receiver: LoopId, wait: ?u64) ?u64 {
+    pub fn prepare_to_sleep(inbox: *Inbox, receiver: LoopId, wait: ?u64) ?u64 {
         const bound = wait orelse return null;
         // A loop with an operation held for room sleeps only while a worker owes it a result, and
         // the worker's push wakes it. The flush holds an operation only when the count is at its

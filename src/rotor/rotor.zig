@@ -209,7 +209,7 @@ pub const Remote = loop_module.Remote;
 pub const Loop = loop_module.Loop;
 
 /// The loop's heartbeat as the program hands it to a thread it starts (decision 28):
-/// `Loop.heartbeat` returns it. It declares only `watch`, and the types `Watch` and `Stuck`. `core`
+/// `Loop.heartbeat` returns it. It declares only `watch`, `Watch` and `StalledTurn`. `core`
 /// names it `HeartbeatView`, because `core.Heartbeat` is what the loop writes.
 pub const Heartbeat = core.HeartbeatView;
 

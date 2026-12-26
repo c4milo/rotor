@@ -411,7 +411,7 @@ and it makes no speed claim until the rows of that record are measured.
   datagram's `Received` and its payload, or the reason it refused the frame: no checksum on IPv6,
   a checksum that does not hold, a fragment, or a length that does not fit.
 - Answer in the same frame: write the payload at the datagram's `payload_offset`, then
-  `rotor.xdp.write(queue.room(frame.address), &rotor.xdp.Path.reply_to(&datagram), len)` writes the
+  `rotor.xdp.write(queue.buffer(frame.address), &rotor.xdp.Path.reply_to(&datagram), len)` writes the
   headers and both checksums. `queue.acquire` hands out empty frames for a datagram of your own,
   with a `Path` that names the next hop's hardware address: rotor looks up no neighbour and no
   route.
@@ -701,12 +701,12 @@ var watch = watcher.heartbeat.watch();
 defer watch.end();
 for (0..checks_max) |_| {
     watcher.io.sleep(.fromMilliseconds(period_ms), .awake) catch return;
-    const stuck = watch.check() orelse continue;
-    if (stuck.checks < checks_limit) continue;
+    const stalled = watch.check() orelse continue;
+    if (stalled.checks < checks_limit) continue;
 ```
 
 `check` reads no clock. It returns null when the loop moved since the last check, when the loop
-sleeps in a kernel wait, and on the first check of a turn. Otherwise it returns a `Heartbeat.Stuck`:
+sleeps in a kernel wait, and on the first check of a turn. Otherwise it returns a `Heartbeat.StalledTurn`:
 the name of the callback that runs now, or null for code outside a callback, the stamp that
 started the turn, and `checks`, the checks in a row after the first that saw the turn open. A turn
 of `n` periods or more is reported with `checks` of `n - 1` or more, so a program's limit is a count

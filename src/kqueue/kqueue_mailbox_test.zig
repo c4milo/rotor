@@ -140,8 +140,8 @@ const Stream = struct {
         var attempt: u64 = 0;
         while (attempt < attempts_max and expected < stream.messages) : (attempt += 1) {
             if (stream.verdict.failed()) return;
-            const room: usize = @intCast(random.between(1, out_max));
-            const count = stream.ring.pop_into(out[0..room]);
+            const capacity: usize = @intCast(random.between(1, out_max));
+            const count = stream.ring.pop_into(out[0..capacity]);
             if (count == 0) std.Thread.yield() catch {};
             if (!in_order(out[0..count], sender_id, &expected)) {
                 return stream.verdict.fail(.wrong_message);

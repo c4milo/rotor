@@ -75,7 +75,7 @@ var too_many_events: [core.constants.batch_max + 1]core.Event align(@alignOf(cor
     undefined;
 var one_event: [1]core.Event align(@alignOf(core.Event)) = undefined;
 
-fn tick_with_no_room_for_an_event() void {
+fn tick_with_no_space_for_an_event() void {
     loop.init(&memory, &options) catch return;
     scenario.reached_violation();
     _ = loop.tick(&no_events, 0) catch {};
@@ -182,7 +182,7 @@ const scenarios = [_]scenario.Scenario{
         .name = "tick: arm a wait timer above the wait limit",
         .run = arm_a_wait_timer_above_the_wait_limit,
     },
-    .{ .name = "tick: tick with no room for an event", .run = tick_with_no_room_for_an_event },
+    .{ .name = "tick: tick with no room for an event", .run = tick_with_no_space_for_an_event },
     .{
         .name = "tick: tick with more events than a batch",
         .run = tick_with_more_events_than_a_batch,
