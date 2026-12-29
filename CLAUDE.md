@@ -11,6 +11,8 @@ source. colibri's library owns no I/O. Its test-only UDP endpoints run on rotor'
 
 ## Read before changing behaviour
 
+- `REVIEW.md`, before you review a pull request or ask for a review: who reviews what, and what stops
+  a merge.
 - `docs/decisions/` holds the numbered decision records. Each one records a decision with the
   alternatives it beat and the costs it was argued from. Cite them by number in commits and
   comments ("decision 5, rule 3").

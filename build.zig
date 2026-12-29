@@ -55,6 +55,7 @@ const lint_rule_files = [_][]const u8{
     "CLAUDE.md",
     "CONTRIBUTING.md",
     "README.md",
+    "REVIEW.md",
     "SECURITY.md",
     "proofs/README.md",
 } ++ examples.sources;
