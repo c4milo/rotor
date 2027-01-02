@@ -131,3 +131,28 @@ test "a registration the failed call may not have applied is applied, and the ti
     try testing.expectEqual(@as(u32, 1), try loop.queue.exchange(&.{}, &readiness, 0));
     try testing.expectEqual(@as(usize, @intCast(pair[0])), readiness[0].ident);
 }
+
+test "a refused delete takes the refused add of its own filter off the list, and no other" {
+    if (!builtin.os.tag.isDarwin()) return error.SkipZigTest;
+    const options: Loop.Options = .{ .operations = 2 };
+    var memory: [Loop.memory_bytes(&options)]u8 align(core.layout.memory_alignment) = undefined;
+    var loop: Loop = undefined;
+    try loop.init(&memory, &options);
+    defer loop.deinit();
+    // Two descriptors that are closed, so the kernel refuses every change that names them.
+    const closed = try kqueue.testing.nonblocking_pair();
+    for (closed) |descriptor| _ = std.c.close(descriptor);
+
+    // A multishot operation on the first descriptor was canceled before its EV_ADD was accepted.
+    submit_module.register(&loop, closed[0], .read, true);
+    submit_module.register(&loop, closed[0], .write, true);
+    submit_module.register(&loop, closed[1], .read, true);
+    submit_module.unregister(&loop, closed[0], .read);
+    try testing.expectEqual(@as(u32, 0), try recover(&loop, loop.changes_used, error.Unexpected));
+
+    try testing.expectEqual(@as(u32, 2), loop.changes_used);
+    try testing.expectEqual(@as(usize, @intCast(closed[0])), loop.changes[0].ident);
+    try testing.expectEqual(std.c.EVFILT.WRITE, loop.changes[0].filter);
+    try testing.expectEqual(@as(usize, @intCast(closed[1])), loop.changes[1].ident);
+    loop.changes_used = 0;
+}

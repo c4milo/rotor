@@ -144,7 +144,7 @@ fn push_change(loop: *Loop, change: Kevent) void {
 /// between two ticks, can add more than `changes_max` changes. That costs one more system call
 /// here, where it used to halt. Every change carries EV_RECEIPT, so the kernel answers each one, in
 /// order, into a list that holds exactly those answers, and drains no readiness: measured on
-/// macOS 26.6.2 on 2026-09-23. A registration the kernel refused goes back on the list, so the
+/// macOS 26.6.2 on 2026-09-23. An EV_ADD the kernel refused goes back on the list, so the
 /// tick's own call reports the refusal as it reports every other. A call that fails as a whole
 /// drops the changes, as `Queue.wake` drops a wake: `exchange` has already made the call again
 /// after EINTR. The list is full, so it has no room to keep them and take the new change too.
@@ -155,15 +155,15 @@ fn apply_early(loop: *Loop) void {
 }
 
 /// Applies the changelist in a call of its own, with EV_RECEIPT on every change, and leaves on the
-/// list only the registrations the kernel refused. With a receipt and room for every answer, the
+/// list only each EV_ADD the kernel refused. With a receipt and room for every answer, the
 /// kernel answers each change and does not fail the call on one it refused (decision 12, point 10).
 /// A call that fails as a whole leaves the list as it was, without the receipts, and returns the
 /// error.
 ///
-/// A refused EV_DELETE leaves the list: its filter is gone already, so there is nothing to remove
-/// and nothing to report. The changes behind it are applied now. If it stayed, the next call would
-/// apply it after them, and would delete the filter of a new socket that took the number of a
-/// closed one (decision 12, point 10, amendment of 2027-01-01).
+/// An EV_DELETE always leaves the list. A refused one has no filter to remove, and the changes
+/// behind it are applied now. If it stayed, the next call would apply it after them. A new socket
+/// can have the number of a closed one, and that call would then delete the new socket's filter
+/// (decision 12, point 10, amendment of 2027-01-01).
 pub fn apply_with_receipts(loop: *Loop) queue_module.ExchangeError!void {
     comptime assert(constants.changes_max <= constants.readiness_max);
     const changes = loop.changes[0..loop.changes_used];
@@ -178,12 +178,29 @@ pub fn apply_with_receipts(loop: *Loop) queue_module.ExchangeError!void {
     loop.changes_used = 0;
     for (receipts[0..answered], changes[0..answered]) |receipt, change| {
         assert(receipt.ident == change.ident and receipt.filter == change.filter);
-        if (receipt.data == 0 or change.flags & std.c.EV.DELETE != 0) continue;
+        if (change.flags & std.c.EV.DELETE != 0) {
+            drop_refused_adds(loop, change);
+            continue;
+        }
+        if (receipt.data == 0) continue;
         var again = change;
         again.flags &= ~@as(u16, std.c.EV.RECEIPT);
         loop.changes[loop.changes_used] = again;
         loop.changes_used += 1;
     }
+}
+
+/// Removes from the list each refused EV_ADD of the filter that `delete` names. The operation that
+/// asked for it has ended. If the EV_ADD stayed without its EV_DELETE, a new socket with the same
+/// number would get a filter that no operation waits for, and each wait would end at once.
+fn drop_refused_adds(loop: *Loop, delete: Kevent) void {
+    var kept: u32 = 0;
+    for (loop.changes[0..loop.changes_used]) |change| {
+        if (change.ident == delete.ident and change.filter == delete.filter) continue;
+        loop.changes[kept] = change;
+        kept += 1;
+    }
+    loop.changes_used = kept;
 }
 
 pub fn kernel_filter(filter: Filter) i16 {
@@ -215,7 +232,7 @@ pub fn close(loop: *Loop, index: u32, slot: *Slot) void {
 
 const testing = std.testing;
 
-test "a full changelist is applied early, and only a refused registration waits for the tick" {
+test "a full changelist is applied early, and only a refused EV_ADD waits for the tick" {
     if (!@import("builtin").os.tag.isDarwin()) return error.SkipZigTest;
     const options: Loop.Options = .{ .operations = 4, .entries = 4 };
     var memory: [Loop.memory_bytes(&options)]u8 align(core.layout.memory_alignment) = undefined;

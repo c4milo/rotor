@@ -567,7 +567,8 @@ nothing is claimed: the table exists so that one program runs on both.
 
 **Amended on 2026-11-06, by Camilo's ruling of that day.** He asked for an investigation and a
 proposal, and then accepted the proposal below, with the behaviour it changes for a tick that meets
-a refused change. The code is built.
+a refused change. The code is built. The amendment of 2027-01-01 below changes what happens to a
+refused EV_DELETE.
 
 ### The defect
 
@@ -620,17 +621,21 @@ that fails goes to `recover`:
 3. With no registration on the list, the kqueue itself failed, and the error is returned.
 4. Otherwise `apply_with_receipts` sends the registrations again in one call, with EV_RECEIPT on
    each and room for every answer. A refused EV_ADD stays on the list for the next tick. A refused
-   EV_DELETE leaves the list (amendment of 2027-01-01, below).
+   EV_DELETE leaves the list, with each refused EV_ADD of the same filter before it (amendment of
+   2027-01-01, below).
 5. When that call fails too, the kqueue failed. The list stays as it was, and the error is returned.
 6. When it succeeds, the failed call stopped at a refused change. Nothing is lost, and the tick goes
    on with no readiness and no error.
 
-A registration the failed call applied is applied again. An EV_ADD changes nothing. An EV_DELETE
-comes back refused and leaves the list.
+A registration the failed call applied is applied again. An EV_ADD changes nothing, and item 4
+covers an EV_DELETE.
 
 The success path pays one branch. The failure path pays one more `kevent` call.
 
 ### Amendment of 2027-01-01: a refused EV_DELETE leaves the list
+
+**Status: proposed on 2027-01-01, not ruled on.** It changes item 4 of "What was decided", which
+Camilo accepted on 2026-11-06. The code is built.
 
 Until this amendment, `apply_with_receipts` kept each refused change, an EV_DELETE too. A new socket
 could then stop receiving:
@@ -641,15 +646,20 @@ could then stop receiving:
    goes on the list, behind the EV_DELETE.
 4. It ticks with room for one event, which the `canceled` event takes. The kernel refuses the
    EV_DELETE with ENOENT, and the call fails because it has no room for that answer.
-5. The resend applied the EV_ADD and kept the EV_DELETE. The next tick's call applied the EV_DELETE
-   and removed the filter of the new socket.
+5. Before this amendment, `recover` sent the list again (item 4 above). That call applied the EV_ADD
+   and kept the EV_DELETE. The next tick's call applied the EV_DELETE, and removed the filter of the
+   new socket.
 
-The kernel refuses an EV_DELETE when the filter is not there, or when the descriptor is closed and
-has no filter. So a refused one has nothing left to remove, and no operation waits for its answer. A
-refused EV_ADD still stays, because an operation waits for that filter and ends with the refusal.
+The kernel refuses an EV_DELETE with ENOENT when the filter is not there. A close removes the
+filter. So a refused EV_DELETE has no filter to remove, and no operation waits for its answer.
 
-`conformance_descriptor_reuse.zig` runs these steps on every backend. The same fix covers
-`apply_early`, which also calls `apply_with_receipts`.
+A refused EV_ADD stays, because an operation waits for that filter and ends with the refusal. It
+leaves when an EV_DELETE of the same filter comes after it, because that operation has ended. If it
+stayed alone, a new socket with the same number would get a filter that no operation waits for. Such
+a filter reports again in each call, so each wait would end at once. A probe in C showed this on
+macOS 26.7.3 on 2027-01-01: 1,000 of 1,000 waits ended at once.
+
+`apply_early` also calls `apply_with_receipts`, so the same change covers it.
 
 ### Alternatives
 
@@ -669,8 +679,8 @@ refused EV_ADD still stays, because an operation waits for that filter and ends 
   because a full list has no room for the new change.
 - `Queue.call` sends the list again after EINTR. An EV_DELETE that the first attempt applied then
   comes back refused, and the reap tries the first waiter of that filter once.
-- A refused change with no room for its answer, such as an EV_ADD for a closed descriptor, stays on
-  the list. While the room stays at 0, each tick makes a failed call and a resend, one more `kevent`
+- A refused EV_ADD with no room for its answer, such as one for a closed descriptor, stays on the
+  list. While the room stays at 0, each tick makes a failed call and a resend, one more `kevent`
   call per tick. The refusal reaches the reap only at a tick with room, so its waiter ends then.
 - On a tick that waits and has room, two or more refused changes can still fail the call. The
   resend then succeeds, and the tick returns 0 events at once, without its wait.
@@ -681,7 +691,9 @@ refused EV_ADD still stays, because an operation waits for that filter and ends 
 demand. A receive whose registration was on the list ends once the kqueue is back. A second test
 puts a refused EV_DELETE before a registration, with room 0. The tick returns its event and no error,
 and the receive ends in the next tick. `kqueue_tick_recover.zig` tests `recover` alone.
-`tools/halt/kqueue_scenarios.zig` holds two scenarios for its assertions.
+`kqueue_submit.zig` tests that a full list sent early keeps a refused EV_ADD and drops a refused
+EV_DELETE. `conformance_descriptor_reuse.zig` runs the steps of the amendment of 2027-01-01 on every
+backend. `tools/halt/kqueue_scenarios.zig` holds two scenarios for the assertions.
 
 Mutations, measured against `zig build test-kqueue`, and against `zig build halt-check` for the
 two assertions:
@@ -697,6 +709,11 @@ two assertions:
 | a resend that failed reported as success | CAUGHT |
 | a resend that worked still fails the tick | CAUGHT |
 | registrations counted after the trigger | CAUGHT |
+| a refused EV_DELETE kept | CAUGHT |
+| a refused EV_ADD dropped | CAUGHT |
+| a refused EV_ADD kept after its EV_DELETE left | CAUGHT |
+| an EV_DELETE that drops the EV_ADD of another filter | CAUGHT |
+| an EV_DELETE that drops the EV_ADD of another descriptor | CAUGHT |
 | `recover`'s assertion on the count deleted | CAUGHT |
 | `apply_with_receipts`'s assertion on an empty list deleted | CAUGHT |
 
