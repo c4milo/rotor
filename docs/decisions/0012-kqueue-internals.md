@@ -619,16 +619,37 @@ that fails goes to `recover`:
    is emptied and the error is returned.
 3. With no registration on the list, the kqueue itself failed, and the error is returned.
 4. Otherwise `apply_with_receipts` sends the registrations again in one call, with EV_RECEIPT on
-   each and room for every answer. The refused ones stay on the list for the next tick.
+   each and room for every answer. A refused EV_ADD stays on the list for the next tick. A refused
+   EV_DELETE leaves the list (amendment of 2027-01-01, below).
 5. When that call fails too, the kqueue failed. The list stays as it was, and the error is returned.
 6. When it succeeds, the failed call stopped at a refused change. Nothing is lost, and the tick goes
    on with no readiness and no error.
 
 A registration the failed call applied is applied again. An EV_ADD changes nothing. An EV_DELETE
-comes back refused, and the next tick's reap tries the first waiter of that filter once. A try that
-would block changes nothing.
+comes back refused and leaves the list.
 
 The success path pays one branch. The failure path pays one more `kevent` call.
+
+### Amendment of 2027-01-01: a refused EV_DELETE leaves the list
+
+Until this amendment, `apply_with_receipts` kept each refused change, an EV_DELETE too. A new socket
+could then stop receiving:
+
+1. A program cancels a multishot receive, so an EV_DELETE goes on the list.
+2. It closes the socket, and the kernel removes the filter.
+3. It opens a socket that gets the same descriptor number, and starts a receive on it. An EV_ADD
+   goes on the list, behind the EV_DELETE.
+4. It ticks with room for one event, which the `canceled` event takes. The kernel refuses the
+   EV_DELETE with ENOENT, and the call fails because it has no room for that answer.
+5. The resend applied the EV_ADD and kept the EV_DELETE. The next tick's call applied the EV_DELETE
+   and removed the filter of the new socket.
+
+The kernel refuses an EV_DELETE when the filter is not there, or when the descriptor is closed and
+has no filter. So a refused one has nothing left to remove, and no operation waits for its answer. A
+refused EV_ADD still stays, because an operation waits for that filter and ends with the refusal.
+
+`conformance_descriptor_reuse.zig` runs these steps on every backend. The same fix covers
+`apply_early`, which also calls `apply_with_receipts`.
 
 ### Alternatives
 
@@ -659,7 +680,7 @@ The success path pays one branch. The failure path pays one more `kevent` call.
 `kqueue_tick_test.zig` replaces the kqueue with a socket through `dup2`, so the call fails on
 demand. A receive whose registration was on the list ends once the kqueue is back. A second test
 puts a refused EV_DELETE before a registration, with room 0. The tick returns its event and no error,
-and the receive ends two ticks later. `kqueue_tick_recover.zig` tests `recover` alone.
+and the receive ends in the next tick. `kqueue_tick_recover.zig` tests `recover` alone.
 `tools/halt/kqueue_scenarios.zig` holds two scenarios for its assertions.
 
 Mutations, measured against `zig build test-kqueue`, and against `zig build halt-check` for the

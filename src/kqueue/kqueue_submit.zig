@@ -144,10 +144,10 @@ fn push_change(loop: *Loop, change: Kevent) void {
 /// between two ticks, can add more than `changes_max` changes. That costs one more system call
 /// here, where it used to halt. Every change carries EV_RECEIPT, so the kernel answers each one, in
 /// order, into a list that holds exactly those answers, and drains no readiness: measured on
-/// macOS 26.6.2 on 2026-09-23. A change the kernel refused goes back on the list, so the tick's
-/// own call reports the refusal as it reports every other. A call that fails as a whole drops the
-/// changes, as `Queue.wake` drops a wake: `exchange` has already made the call again after EINTR.
-/// The list is full, so it has no room to keep them and take the new change too.
+/// macOS 26.6.2 on 2026-09-23. A registration the kernel refused goes back on the list, so the
+/// tick's own call reports the refusal as it reports every other. A call that fails as a whole
+/// drops the changes, as `Queue.wake` drops a wake: `exchange` has already made the call again
+/// after EINTR. The list is full, so it has no room to keep them and take the new change too.
 fn apply_early(loop: *Loop) void {
     apply_with_receipts(loop) catch {
         loop.changes_used = 0;
@@ -155,9 +155,15 @@ fn apply_early(loop: *Loop) void {
 }
 
 /// Applies the changelist in a call of its own, with EV_RECEIPT on every change, and leaves on the
-/// list only the changes the kernel refused. With a receipt and room for every answer, the kernel
-/// answers each change and does not fail the call on one it refused (decision 12, point 10). A call
-/// that fails as a whole leaves the list as it was, without the receipts, and returns the error.
+/// list only the registrations the kernel refused. With a receipt and room for every answer, the
+/// kernel answers each change and does not fail the call on one it refused (decision 12, point 10).
+/// A call that fails as a whole leaves the list as it was, without the receipts, and returns the
+/// error.
+///
+/// A refused EV_DELETE leaves the list: its filter is gone already, so there is nothing to remove
+/// and nothing to report. The changes behind it are applied now. If it stayed, the next call would
+/// apply it after them, and would delete the filter of a new socket that took the number of a
+/// closed one (decision 12, point 10, amendment of 2027-01-01).
 pub fn apply_with_receipts(loop: *Loop) queue_module.ExchangeError!void {
     comptime assert(constants.changes_max <= constants.readiness_max);
     const changes = loop.changes[0..loop.changes_used];
@@ -172,7 +178,7 @@ pub fn apply_with_receipts(loop: *Loop) queue_module.ExchangeError!void {
     loop.changes_used = 0;
     for (receipts[0..answered], changes[0..answered]) |receipt, change| {
         assert(receipt.ident == change.ident and receipt.filter == change.filter);
-        if (receipt.data == 0) continue;
+        if (receipt.data == 0 or change.flags & std.c.EV.DELETE != 0) continue;
         var again = change;
         again.flags &= ~@as(u16, std.c.EV.RECEIPT);
         loop.changes[loop.changes_used] = again;
@@ -209,7 +215,7 @@ pub fn close(loop: *Loop, index: u32, slot: *Slot) void {
 
 const testing = std.testing;
 
-test "a full changelist is applied early, and a change the kernel refused waits for the tick" {
+test "a full changelist is applied early, and only a refused registration waits for the tick" {
     if (!@import("builtin").os.tag.isDarwin()) return error.SkipZigTest;
     const options: Loop.Options = .{ .operations = 4, .entries = 4 };
     var memory: [Loop.memory_bytes(&options)]u8 align(core.layout.memory_alignment) = undefined;
@@ -221,18 +227,23 @@ test "a full changelist is applied early, and a change the kernel refused waits 
         _ = std.c.close(descriptor);
     };
 
-    // Every change but the last adds a filter the kernel accepts. The last deletes one that was
-    // never added, which the kernel refuses.
-    for (0..constants.changes_max - 1) |_| register(&loop, pair[0], .read, false);
+    const closed = std.c.dup(pair[0]);
+    try testing.expect(closed >= 0);
+    _ = std.c.close(closed);
+
+    // The kernel refuses the last two changes: an add for a closed descriptor, and a delete of a
+    // filter that was never added. It accepts the others.
+    for (0..constants.changes_max - 2) |_| register(&loop, pair[0], .read, false);
+    register(&loop, closed, .read, true);
     unregister(&loop, pair[1], .read);
     try testing.expectEqual(constants.changes_max, loop.changes_used);
 
-    // One more change applies the list first. The refused delete is put back for the tick, as it
-    // was, and the new change follows it.
+    // One more change applies the list first. The refused add is put back for the tick, as it was,
+    // and the new change follows it. The refused delete is dropped.
     register(&loop, pair[0], .write, false);
     try testing.expectEqual(@as(u32, 2), loop.changes_used);
-    try testing.expectEqual(@as(usize, @intCast(pair[1])), loop.changes[0].ident);
-    try testing.expectEqual(@as(u16, std.c.EV.DELETE), loop.changes[0].flags);
+    try testing.expectEqual(@as(usize, @intCast(closed)), loop.changes[0].ident);
+    try testing.expectEqual(@as(u16, std.c.EV.ADD), loop.changes[0].flags);
     try testing.expectEqual(@as(usize, @intCast(pair[0])), loop.changes[1].ident);
     try testing.expectEqual(std.c.EVFILT.WRITE, loop.changes[1].filter);
     loop.changes_used = 0;

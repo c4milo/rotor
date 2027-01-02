@@ -36,12 +36,12 @@ pub fn settle_changes(loop: *Loop, registrations: u32, called: ExchangeError!u32
 ///
 /// The registrations go in again in one more call, with a receipt on each, which applies the ones
 /// the failed call did not apply. One that it did apply is applied again: an EV_ADD changes
-/// nothing, and an EV_DELETE comes back refused and stays on the list. Its refusal reaches the reap
-/// in the next tick, which tries the first waiter of that filter once.
+/// nothing, and an EV_DELETE comes back refused and leaves the list.
 ///
 /// When that call fails too, the kqueue failed, and the list stays for the next tick. When it
 /// succeeds, the kqueue works, so the failed call stopped at a change the kernel refused with no
-/// room for its answer. That change is back on the list, and the tick goes on with no readiness.
+/// room for its answer. An EV_ADD the kernel refused is back on the list, and its refusal reaches
+/// the reap in a later tick. The tick goes on with no readiness.
 pub fn recover(loop: *Loop, registrations: u32, failure: ExchangeError) ExchangeError!u32 {
     assert(registrations <= loop.changes_used);
     loop.changes_used = registrations;
