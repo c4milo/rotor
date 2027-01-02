@@ -634,8 +634,8 @@ The success path pays one branch. The failure path pays one more `kevent` call.
 
 ### Amendment of 2027-01-01: a refused EV_DELETE leaves the list
 
-**Status: proposed on 2027-01-01, not ruled on.** It changes item 4 of "What was decided", which
-Camilo accepted on 2026-11-06. The code is built.
+**Camilo ruled on 2027-01-01 that an EV_DELETE always leaves the list.** This changes item 4 of "What was
+decided", which he accepted on 2026-11-06. The code is built.
 
 Until this amendment, `apply_with_receipts` kept each refused change, an EV_DELETE too. A new socket
 could then stop receiving:
