@@ -620,9 +620,9 @@ that fails goes to `recover`:
    is emptied and the error is returned.
 3. With no registration on the list, the kqueue itself failed, and the error is returned.
 4. Otherwise `apply_with_receipts` sends the registrations again in one call, with EV_RECEIPT on
-   each and room for every answer. A refused EV_ADD stays on the list for the next tick. A refused
-   EV_DELETE leaves the list, with each refused EV_ADD of the same filter before it (amendment of
-   2027-01-01, below).
+   each and room for every answer. A refused EV_ADD stays on the list for the next tick. An
+   EV_DELETE always leaves the list, accepted or refused, with each refused EV_ADD of the same
+   descriptor and filter before it (amendment of 2027-01-01, below).
 5. When that call fails too, the kqueue failed. The list stays as it was, and the error is returned.
 6. When it succeeds, the failed call stopped at a refused change. Nothing is lost, and the tick goes
    on with no readiness and no error.
@@ -653,8 +653,8 @@ could then stop receiving:
 The kernel refuses an EV_DELETE with ENOENT when the filter is not there. A close removes the
 filter. So a refused EV_DELETE has no filter to remove, and no operation waits for its answer.
 
-A refused EV_ADD stays, because an operation waits for that filter and ends with the refusal. It
-leaves when an EV_DELETE of the same filter comes after it, because that operation has ended. If it
+A refused EV_ADD stays, because an operation can wait for that filter, and it then ends with the
+refusal. The EV_ADD leaves when an EV_DELETE of the same filter comes after it, because that operation has ended. If it
 stayed alone, a new socket with the same number would get a filter that no operation waits for. Such
 a filter reports again in each call, so each wait would end at once. A probe in C showed this on
 macOS 26.7.3 on 2027-01-01: 1,000 of 1,000 waits ended at once.
@@ -682,6 +682,11 @@ macOS 26.7.3 on 2027-01-01: 1,000 of 1,000 waits ended at once.
 - A refused EV_ADD with no room for its answer, such as one for a closed descriptor, stays on the
   list. While the room stays at 0, each tick makes a failed call and a resend, one more `kevent`
   call per tick. The refusal reaches the reap only at a tick with room, so its waiter ends then.
+- Two paths end an operation and add no EV_DELETE, so its refused EV_ADD can stay with no operation
+  that waits for it: the cancel of a one-shot operation, and a `close` that ends a multishot one. A
+  new socket with the same number then gets that filter. The one-shot filter ends at most one wait
+  early. The multishot filter can end each wait at once. Both come from a reading of the code, and
+  no test shows them. They were there before the amendment of 2027-01-01.
 - On a tick that waits and has room, two or more refused changes can still fail the call. The
   resend then succeeds, and the tick returns 0 events at once, without its wait.
 
