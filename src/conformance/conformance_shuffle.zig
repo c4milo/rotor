@@ -12,6 +12,7 @@ const reactor_module = @import("reactor");
 const backend = @import("backend");
 const conformance = @import("conformance.zig");
 const tcp = @import("conformance_tcp.zig");
+const unix = @import("conformance_unix.zig");
 
 const Harness = conformance.Harness;
 const reactor_harness = @import("conformance_reactor.zig");
@@ -27,8 +28,6 @@ const rounds = 8;
 /// receives. Four events have 24 orders, so with a working shuffle four full rounds give one order
 /// with a chance of 1 in 24 * 24 * 24.
 const full_rounds_wanted = 4;
-/// The fewest full rounds an order scenario judges. With fewer, it skips.
-const full_rounds_min = 2;
 /// The most rounds an order scenario runs to collect its full rounds.
 const rounds_max = 64;
 /// The `user_data` of the first send. The receives use 0 to `receivers - 1`.
@@ -61,15 +60,17 @@ const Receiver = struct {
     }
 };
 
-/// Four connected pairs over loopback. The loop receives on `server` and sends on `client`.
+/// Four connected pairs of Unix sockets. The loop receives on `server` and sends on `client`. A send
+/// on a Unix socket makes its peer readable before the send ends, so one reap finds all four. Over
+/// TCP on macOS, the bytes can arrive after the send ends, and most rounds took more than one tick.
 const Pairs = struct {
     client: [receivers]core.Descriptor,
     server: [receivers]core.Descriptor,
 
-    fn open(harness: anytype, listener: *const tcp.Listener) !Pairs {
+    fn open(harness: anytype, listener: *const unix.Listener) !Pairs {
         var pairs: Pairs = undefined;
         for (0..receivers) |index| {
-            const pair = try tcp.connected_pair(harness, listener);
+            const pair = try unix.connected_pair(harness, listener);
             pairs.client[index] = pair[0];
             pairs.server[index] = pair[1];
         }
@@ -124,10 +125,12 @@ const Orders = struct {
 
 /// Runs rounds until `full_rounds_wanted` of them are full, and judges only those. A round whose
 /// receives a loaded machine ends over several ticks gave the shuffle less to move, so it does not
-/// count. With fewer than `full_rounds_min` full rounds the scenario cannot judge, and it skips.
+/// count. One round in another order shows that the shuffle works, after any number of full rounds.
+/// With one order in fewer than `full_rounds_wanted` of them, the scenario cannot judge, and it
+/// skips: two full rounds have the same order 1 time in 24.
 fn rounds_in_other_orders(comptime records: bool) !u32 {
     const orders = try run_rounds(records);
-    if (orders.full < full_rounds_min) return error.SkipZigTest;
+    if (orders.others == 0 and orders.full < full_rounds_wanted) return error.SkipZigTest;
     return orders.others;
 }
 
@@ -140,8 +143,8 @@ fn run_rounds(comptime records: bool) !Orders {
     var harness: RoundHarness(records) = undefined;
     try harness.init(0, null);
     defer harness.deinit();
-    const listener = try tcp.Listener.open();
-    defer sync.close_now(listener.descriptor);
+    const listener = try unix.Listener.open(0, receivers);
+    defer listener.close();
     const pairs = try Pairs.open(&harness, &listener);
     defer pairs.close();
 

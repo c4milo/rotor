@@ -26,11 +26,11 @@ fn scratch(which: u32) !UnixAddress {
 }
 
 /// A listener on a path of its own. `close` removes the file too, which a listener's close leaves.
-const Listener = struct {
+pub const Listener = struct {
     descriptor: core.Descriptor,
     address: UnixAddress,
 
-    fn open(which: u32, queue: u31) !Listener {
+    pub fn open(which: u32, queue: u31) !Listener {
         return open_on(try scratch(which), queue);
     }
 
@@ -39,14 +39,15 @@ const Listener = struct {
         return .{ .descriptor = descriptor, .address = address };
     }
 
-    fn close(listener: *const Listener) void {
+    pub fn close(listener: *const Listener) void {
         sync.close_now(listener.descriptor);
         backend.testing.remove_file(listener.address.path());
     }
 };
 
 /// Connects one client to `listener` through the loop, and returns both ends, the client first.
-fn connected_pair(harness: *Harness, listener: *const Listener) ![2]core.Descriptor {
+/// `harness` is a `*Harness` or a `*conformance.ReactorHarness`, which declare the same calls.
+pub fn connected_pair(harness: anytype, listener: *const Listener) ![2]core.Descriptor {
     const client = try sync.open_unix_socket();
     errdefer sync.close_now(client);
     try harness.submit(&.{
