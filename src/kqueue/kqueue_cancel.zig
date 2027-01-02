@@ -49,7 +49,8 @@ pub fn request(loop: *Loop, index: u32, slot: *Slot) void {
     const removed = loop.waiters.remove(tables.table.slots, slot.descriptor, filter, index);
     assert(removed);
     // A kept filter goes, and an operation that waited behind this one gets a one-shot filter of
-    // its own. A one-shot filter is left to fire: the reap finds no waiter, or the next one.
+    // its own. A one-shot filter is left to fire: the reap finds no waiter, or the next one. When
+    // the next one is multishot, the reap registers its filter anew (decision 12, point 3).
     if (slot.flags.multishot) submit_module.after_leaving(loop, slot.descriptor, filter, true);
     tables.finish_canceled(index);
 }

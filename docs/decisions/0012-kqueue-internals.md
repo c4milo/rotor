@@ -64,6 +64,51 @@ filter that fired and was not served does not report again. Before, a readiness 
 operation, so a burst of datagrams or connections took one tick, and one `kevent`, each
 (decision 15, "One correction worth recording").
 
+**Added on 2027-01-01: a multishot operation can start on a one-shot filter.** A canceled operation
+leaves its one-shot filter in the kernel (point 7), and so does one whose deadline passed. A
+multishot operation can then start on the same descriptor. Its EV_ADD without `EV_ONESHOT` does not
+change that filter, which stays one-shot. Before this change, the filter fired once and was gone. The
+multishot operation gave one event and then none.
+
+The kernel returns the flags of a filter in its event. So `EV_ONESHOT` is set in the event of a
+one-shot filter, and not in the event of a kept filter, which is one added without `EV_ONESHOT`. A C
+probe showed both facts on macOS 26.7.3 on 2027-01-01. It used `EVFILT_READ` on a stream socket, a
+datagram socket and a listener, and `EVFILT_WRITE` on a stream socket.
+
+The reap reads that flag. When a multishot operation goes on after such an event, the reap registers
+its filter anew, in the next tick's own `kevent` call. When the operation ends at that event, the
+reap sends no EV_DELETE, because the filter is gone.
+
+**A close drops the changes of its descriptor that the kernel does not have yet.** The registration
+above waits on the changelist until the next tick's call. A close in that tick runs first, and an
+accept in the same flush can take the descriptor's number. The kept filter would then report the new
+socket, also when no operation waits on it, and each wait of the loop would end at once.
+
+The fix costs one flag test for each readiness whose first waiter is multishot. It costs one more
+change each time a multishot operation starts on a one-shot filter. Each close reads the changes on
+the list, which are at most `changes_max`. Alternatives:
+
+- **An EV_DELETE before the EV_ADD of each multishot operation.** On a new descriptor there is no
+  filter, so the kernel refuses the EV_DELETE. A call that returns a refusal does not read readiness
+  (point 10), so each new connection would cost a tick.
+- **An EV_DELETE when the last one-shot operation is canceled.** Each such cancel and each passed
+  deadline would send one more change, also when no multishot operation follows. A close before the
+  next tick removes the filter first, and the kernel then refuses the EV_DELETE.
+
+`conformance_multishot_after_cancel.zig` starts a multishot operation after a canceled one on every
+backend: a receive, an accept and a receive of datagrams. It also tests a receive whose deadline
+passed. Mutations, measured against `zig build test-kqueue` and `zig build test-conformance-kqueue`:
+
+| mutation | result |
+|---|---|
+| the filter not registered anew | CAUGHT |
+| the filter registered anew as one-shot | CAUGHT |
+| the filter registered anew after every readiness | CAUGHT |
+| an EV_DELETE for a filter that fired | CAUGHT |
+| the filter not registered anew when the call would block | CAUGHT |
+| a close that keeps the changes of its descriptor | CAUGHT |
+| a close that drops the changes of every descriptor | CAUGHT |
+
 ## 4. Provided buffers are picked by the loop
 
 io_uring picks a buffer from a group itself. Here the loop does: a group is the caller's memory
@@ -431,7 +476,8 @@ As in `uring`, from `core`: the heap orders every deadline, the nearest one boun
 wait, and a passed deadline is a cancel the loop issues (decision 11, point 1). A cancel of an
 operation that waits for readiness unlinks it from its descriptor's list and ends it at once
 with `canceled`. The filter is left to fire: it is one-shot, and the reap finds no operation
-waiting and does nothing.
+waiting and does nothing. Point 3 says what happens when a multishot operation starts before it
+fires.
 
 **Amended on 2026-09-26, by Camilo's ruling of that day: a timer event bounds the wait, and the
 `kevent` call that waits carries no timeout.** On macOS a `kevent` call with a timeout costs about
@@ -682,11 +728,14 @@ macOS 26.7.3 on 2027-01-01: 1,000 of 1,000 waits ended at once.
 - A refused EV_ADD with no room for its answer, such as one for a closed descriptor, stays on the
   list. While the room stays at 0, each tick makes a failed call and a resend, one more `kevent`
   call per tick. The refusal reaches the reap only at a tick with room, so its waiter ends then.
-- Two paths end an operation and add no EV_DELETE, so its refused EV_ADD can stay with no operation
-  that waits for it: the cancel of a one-shot operation, and a `close` that ends a multishot one. A
-  new socket with the same number then gets that filter. The one-shot filter ends at most one wait
-  early. The multishot filter can end each wait at once. Both come from a reading of the code, and
-  no test shows them. They were there before the amendment of 2027-01-01.
+- The cancel of a one-shot operation adds no EV_DELETE, so its refused EV_ADD can stay with no
+  operation that waits for it. When the program then closes the socket outside the loop, a new socket
+  with the same number gets that filter. It is one-shot, so it ends at most one wait early. This comes
+  from a reading of the code, and no test shows it. A `close` operation drops the changes of its
+  descriptor (point 3).
+- A `close` that waits for a worker ends a multishot operation on its descriptor, and leaves the kept
+  filter until the worker answers. Until then, each wait can end at once. It needs a file operation on
+  the same descriptor as a multishot one. A probe showed it on 2027-01-01.
 - On a tick that waits and has room, two or more refused changes can still fail the call. The
   resend then succeeds, and the tick returns 0 events at once, without its wait.
 

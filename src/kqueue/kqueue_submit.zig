@@ -93,6 +93,9 @@ fn start(loop: *Loop, index: u32, slot: *Slot) void {
 
 /// Puts the slot on the list of its descriptor and filter, and registers the filter when the
 /// slot is the first there. A multishot operation keeps its filter; every other is one-shot.
+///
+/// A canceled operation can have left a one-shot filter in the kernel. EV_ADD does not make that
+/// filter a kept one, so the reap registers it anew once it fires (decision 12, point 3).
 pub fn wait(loop: *Loop, index: u32, slot: *Slot, filter: Filter) void {
     const tables = &loop.tables;
     if (slot.flags.multishot) assert(loop.waiters.count(slot.descriptor, filter) == 0);
@@ -190,6 +193,22 @@ pub fn apply_with_receipts(loop: *Loop) queue_module.ExchangeError!void {
     }
 }
 
+/// Removes the changes of `descriptor` from the changelist, before the descriptor closes. No
+/// operation waits for them. A socket that takes the number in the same flush would otherwise get
+/// their filters, and a kept one would end every wait of the loop with no operation to serve
+/// (decision 12, point 3). Each change on the list names a descriptor here: the tick adds its trigger
+/// and its timer after the flush, and takes them off after the call.
+fn drop_changes(loop: *Loop, descriptor: core.Descriptor) void {
+    var left: u32 = 0;
+    for (loop.changes[0..loop.changes_used]) |change| {
+        if (change.ident == @as(usize, @intCast(descriptor))) continue;
+        loop.changes[left] = change;
+        left += 1;
+    }
+    assert(left <= loop.changes_used);
+    loop.changes_used = left;
+}
+
 /// Removes from the list each refused EV_ADD of the filter that `delete` names. The operation that
 /// asked for it has ended. If the EV_ADD stayed without its EV_DELETE, a new socket with the same
 /// number would get a filter that no operation waits for, and each wait would end at once.
@@ -226,6 +245,7 @@ pub fn close(loop: *Loop, index: u32, slot: *Slot) void {
     tables.end_waiters(&loop.waiters, slot.descriptor);
     in_flight.end_descriptor(tables, slot.descriptor);
     if (in_flight.keep_close(tables, index)) return;
+    drop_changes(loop, slot.descriptor);
     sync.close_now(slot.descriptor);
     tables.finish_local(index, 0);
 }
@@ -264,4 +284,69 @@ test "a full changelist is applied early, and only a refused EV_ADD waits for th
     try testing.expectEqual(@as(usize, @intCast(pair[0])), loop.changes[1].ident);
     try testing.expectEqual(std.c.EVFILT.WRITE, loop.changes[1].filter);
     loop.changes_used = 0;
+}
+
+test "the changes of one descriptor are dropped, and the others keep their order" {
+    if (!@import("builtin").os.tag.isDarwin()) return error.SkipZigTest;
+    const options: Loop.Options = .{ .operations = 4, .entries = 4 };
+    var memory: [Loop.memory_bytes(&options)]u8 align(core.layout.memory_alignment) = undefined;
+    var loop: Loop = undefined;
+    try loop.init(&memory, &options);
+    defer loop.deinit();
+    const closing = 10;
+    register(&loop, closing, .read, true);
+    register(&loop, 11, .read, false);
+    register(&loop, closing, .write, false);
+    register(&loop, 12, .write, false);
+    drop_changes(&loop, closing);
+    try testing.expectEqual(@as(u32, 2), loop.changes_used);
+    try testing.expectEqual(@as(usize, 11), loop.changes[0].ident);
+    try testing.expectEqual(@as(usize, 12), loop.changes[1].ident);
+    loop.changes_used = 0;
+}
+
+test "a close drops the registration of its descriptor, so a socket that takes the number has none" {
+    if (!@import("builtin").os.tag.isDarwin()) return error.SkipZigTest;
+    const options: Loop.Options = .{ .operations = 4, .entries = 4 };
+    var memory: [Loop.memory_bytes(&options)]u8 align(core.layout.memory_alignment) = undefined;
+    var loop: Loop = undefined;
+    try loop.init(&memory, &options);
+    defer loop.deinit();
+    const listener = try sync.listen(&core.Address.ipv4(.{ 127, 0, 0, 1 }, 0), .{ .backlog = 1, .reuse_port = false });
+    defer sync.close_now(listener);
+    const address = try sync.local_address(listener);
+    const client = try sync.open_socket(.ipv4);
+    defer sync.close_now(client);
+    const pair = try @import("kqueue_testing.zig").nonblocking_pair();
+    defer sync.close_now(pair[1]);
+
+    // The client's connection waits at the listener.
+    var events: [4]core.Event = undefined;
+    for ([_]core.Operation{
+        core.Operation.connect(0, client, &address),
+        core.Operation.readable(1, listener),
+    }) |operation| {
+        try testing.expectEqual(@as(u32, 1), loop.submit(&.{operation}, &.{}));
+        try testing.expectEqual(@as(u32, 1), try loop.tick(&events, core.constants.ns_per_s));
+    }
+
+    // A kept filter of the first end waits on the changelist, as the reap leaves one. One flush then
+    // closes that end and accepts the connection, which takes its number.
+    register(&loop, pair[0], .read, true);
+    const close_and_accept = [_]core.Operation{
+        core.Operation.close(2, pair[0]),
+        core.Operation.accept(3, listener),
+    };
+    try testing.expectEqual(@as(u32, 2), loop.submit(&close_and_accept, &.{}));
+    try testing.expectEqual(@as(u32, 2), try loop.tick(&events, 0));
+    const accepted: core.Descriptor = @intCast(try events[1].outcome());
+    defer sync.close_now(accepted);
+    try testing.expectEqual(pair[0], accepted);
+
+    // No operation waits on the accepted socket, so its bytes must not end a tick's wait.
+    try testing.expectEqual(@as(isize, 1), std.c.write(client, "x", 1));
+    const wait_ns = 20 * core.constants.ns_per_ms;
+    const before_ns = loop.now_ns();
+    try testing.expectEqual(@as(u32, 0), try loop.tick(&events, wait_ns));
+    try testing.expect(loop.now_ns() - before_ns >= wait_ns);
 }

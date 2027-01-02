@@ -49,7 +49,8 @@ const wait_ns = 10 * core.constants.ns_per_ms;
 
 const loopback = Address.ipv4(.{ 127, 0, 0, 1 }, 0);
 
-fn outbound(to: Address) Outbound {
+/// A datagram to `to`, with every other field at its default.
+pub fn outbound(to: Address) Outbound {
     return .{ .peer = to, .local = undefined, .segment_bytes = 0, .ecn = .not_ect, .flags = .{ .peer = true } };
 }
 
