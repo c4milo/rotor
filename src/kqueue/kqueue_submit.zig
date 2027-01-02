@@ -196,12 +196,12 @@ pub fn apply_with_receipts(loop: *Loop) queue_module.ExchangeError!void {
 /// Removes the changes of `descriptor` from the changelist, before the descriptor closes. No
 /// operation waits for them. A socket that takes the number in the same flush would otherwise get
 /// their filters, and a kept one would end every wait of the loop with no operation to serve
-/// (decision 12, point 3).
+/// (decision 12, point 3). Each change on the list names a descriptor here: the tick adds its trigger
+/// and its timer after the flush, and takes them off after the call.
 fn drop_changes(loop: *Loop, descriptor: core.Descriptor) void {
     var left: u32 = 0;
     for (loop.changes[0..loop.changes_used]) |change| {
-        const on_descriptor = change.filter == std.c.EVFILT.READ or change.filter == std.c.EVFILT.WRITE;
-        if (on_descriptor and change.ident == @as(usize, @intCast(descriptor))) continue;
+        if (change.ident == @as(usize, @intCast(descriptor))) continue;
         loop.changes[left] = change;
         left += 1;
     }

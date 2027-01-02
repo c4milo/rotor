@@ -728,11 +728,14 @@ macOS 26.7.3 on 2027-01-01: 1,000 of 1,000 waits ended at once.
 - A refused EV_ADD with no room for its answer, such as one for a closed descriptor, stays on the
   list. While the room stays at 0, each tick makes a failed call and a resend, one more `kevent`
   call per tick. The refusal reaches the reap only at a tick with room, so its waiter ends then.
-- Two paths end an operation and add no EV_DELETE, so its refused EV_ADD can stay with no operation
-  that waits for it: the cancel of a one-shot operation, and a `close` that ends a multishot one. A
-  new socket with the same number then gets that filter. The one-shot filter ends at most one wait
-  early. The multishot filter can end each wait at once. Both come from a reading of the code, and
-  no test shows them. They were there before the amendment of 2027-01-01.
+- The cancel of a one-shot operation adds no EV_DELETE, so its refused EV_ADD can stay with no
+  operation that waits for it. When the program then closes the socket outside the loop, a new socket
+  with the same number gets that filter. It is one-shot, so it ends at most one wait early. This comes
+  from a reading of the code, and no test shows it. A `close` operation drops the changes of its
+  descriptor (point 3).
+- A `close` that waits for a worker ends a multishot operation on its descriptor, and leaves the kept
+  filter until the worker answers. Until then, each wait can end at once. It needs a file operation on
+  the same descriptor as a multishot one. A probe showed it on 2027-01-01.
 - On a tick that waits and has room, two or more refused changes can still fail the call. The
   resend then succeeds, and the tick returns 0 events at once, without its wait.
 
