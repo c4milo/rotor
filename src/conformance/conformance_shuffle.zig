@@ -1,7 +1,7 @@
 //! The seeded shuffle of each reaped batch (decision 10, amendment of 2026-11-06). These scenarios
 //! run only in a build that shuffles, and skip in every other build. Each round has four receives
 //! on four sockets wait, then makes all four sockets readable at once, so one reap serves all
-//! four. Over eight rounds the receives must end in more than one order. That shows the
+//! four. Over four such rounds the receives must end in more than one order. That shows the
 //! permutation reaches the events of a reap on each backend: the events that go back to the caller
 //! of `tick`, and the events that a record takes. The last scenario shows that the shuffle keeps
 //! the order of decision 5, rule 6: a close ends after the operations it cancelled.
@@ -62,7 +62,7 @@ const Receiver = struct {
 
 /// Four connected pairs of Unix sockets. The loop receives on `server` and sends on `client`. A send
 /// on a Unix socket makes its peer readable before the send ends, so one reap finds all four. Over
-/// TCP on macOS, the bytes can arrive after the send ends, and most rounds took more than one tick.
+/// TCP on macOS, the bytes can arrive after the send ends, so a round can take more than one tick.
 const Pairs = struct {
     client: [receivers]core.Descriptor,
     server: [receivers]core.Descriptor,
@@ -125,9 +125,9 @@ const Orders = struct {
 
 /// Runs rounds until `full_rounds_wanted` of them are full, and judges only those. A round whose
 /// receives a loaded machine ends over several ticks gave the shuffle less to move, so it does not
-/// count. One round in another order shows that the shuffle works, after any number of full rounds.
-/// With one order in fewer than `full_rounds_wanted` of them, the scenario cannot judge, and it
-/// skips: two full rounds have the same order 1 time in 24.
+/// count. Two full rounds in different orders show that the shuffle works. If all full rounds have
+/// one order and there are fewer than `full_rounds_wanted`, the scenario skips. A working shuffle
+/// gives two full rounds the same order 1 time in 24.
 fn rounds_in_other_orders(comptime records: bool) !u32 {
     const orders = try run_rounds(records);
     if (orders.others == 0 and orders.full < full_rounds_wanted) return error.SkipZigTest;
