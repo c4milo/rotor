@@ -161,15 +161,12 @@ test "a change refused with no room for its answer loses no registration behind 
     var one: [1]Event = undefined;
     try testing.expectEqual(@as(u32, 1), try loop.tick(&one, 0));
     try testing.expectEqual(@as(u64, 2), one[0].user_data);
-    // The refused delete is back on the list, for the next call to report.
-    try testing.expectEqual(@as(u32, 1), loop.changes_used);
-    try testing.expectEqual(@as(usize, @intCast(other[0])), loop.changes[0].ident);
+    // The refused delete has nothing left to remove, so it is not sent again.
+    try testing.expectEqual(@as(u32, 0), loop.changes_used);
 
-    // The next call reports the refusal, which names no waiter, and returns before it reads any
-    // readiness. The call after it finds the receive's filter ready.
+    // The next call finds the receive's filter ready.
     try testing.expectEqual(@as(isize, 1), std.c.write(ends[1], "x", 1));
     var events: [4]Event = undefined;
-    try testing.expectEqual(@as(u32, 0), try loop.tick(&events, core.constants.ns_per_s));
     try testing.expectEqual(@as(u32, 1), try loop.tick(&events, core.constants.ns_per_s));
     try testing.expectEqual(@as(u64, 1), events[0].user_data);
     try testing.expectEqual(@as(u32, 0), loop.in_flight());

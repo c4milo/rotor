@@ -261,6 +261,7 @@ test {
     _ = @import("conformance_udp_coalesce.zig");
     _ = @import("conformance_udp_burst.zig");
     _ = @import("conformance_buffer_release.zig");
+    _ = @import("conformance_descriptor_reuse.zig");
     _ = @import("conformance_dispatch.zig");
     _ = @import("conformance_shuffle.zig");
     _ = @import("conformance_dispatch_local.zig");
