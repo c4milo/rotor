@@ -246,6 +246,7 @@ test {
     _ = @import("conformance_tcp.zig");
     _ = @import("conformance_file.zig");
     _ = @import("conformance_group.zig");
+    _ = @import("conformance_multishot_after_cancel.zig");
     _ = @import("conformance_families.zig");
     _ = @import("conformance_post.zig");
     _ = @import("conformance_post_now.zig");

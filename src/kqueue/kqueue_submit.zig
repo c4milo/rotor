@@ -93,6 +93,9 @@ fn start(loop: *Loop, index: u32, slot: *Slot) void {
 
 /// Puts the slot on the list of its descriptor and filter, and registers the filter when the
 /// slot is the first there. A multishot operation keeps its filter; every other is one-shot.
+///
+/// A canceled operation can have left a one-shot filter in the kernel. EV_ADD does not make that
+/// filter a kept one, so the reap registers it anew once it fires (decision 12, point 3).
 pub fn wait(loop: *Loop, index: u32, slot: *Slot, filter: Filter) void {
     const tables = &loop.tables;
     if (slot.flags.multishot) assert(loop.waiters.count(slot.descriptor, filter) == 0);

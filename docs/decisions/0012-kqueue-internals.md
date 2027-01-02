@@ -64,6 +64,40 @@ filter that fired and was not served does not report again. Before, a readiness 
 operation, so a burst of datagrams or connections took one tick, and one `kevent`, each
 (decision 15, "One correction worth recording").
 
+**Added on 2027-01-01: a multishot operation can start on a one-shot filter.** A canceled operation
+leaves its one-shot filter in the kernel (point 7), and so does one whose deadline passed. When a
+multishot operation then starts on the same descriptor, its EV_ADD without `EV_ONESHOT` does not
+change that filter: it stays one-shot. So the filter fired once and was gone, and the multishot
+operation gave one event and then none.
+
+The kernel sets `EV_ONESHOT` in the event of a filter that fired once, and not in the event of a kept
+filter. Measured on macOS 26.7.3 on 2027-01-01 with a C probe, on a stream socket, a datagram socket
+and a listener with `EVFILT_READ`, and on a stream socket with `EVFILT_WRITE`. The reap reads that
+flag. When a multishot operation goes on after such an event, the reap registers its filter anew,
+in the next tick's own `kevent` call. When the operation ends at that event, the reap sends no
+EV_DELETE, because the filter is gone.
+
+It costs one test of a flag for each readiness that has a waiter, and one more change each time a
+multishot operation started on a one-shot filter. Alternatives:
+
+- **An EV_DELETE before the EV_ADD of each multishot operation.** On a new descriptor there is no
+  filter, so the kernel refuses the EV_DELETE. A call that returns a refusal does not read readiness
+  (point 10), so each new connection would cost a tick.
+- **An EV_DELETE when the last one-shot operation is canceled.** Each such cancel and each passed
+  deadline would pay for a change, and most are not followed by a multishot operation. A close before
+  the next tick removes the filter first, and the kernel then refuses the EV_DELETE.
+
+`conformance_multishot_after_cancel.zig` runs these steps on every backend: a receive, an accept and
+a receive of datagrams. Mutations, measured against `zig build test-kqueue` and
+`zig build test-conformance-kqueue`:
+
+| mutation | result |
+|---|---|
+| the filter not registered anew | CAUGHT |
+| the filter registered anew as one-shot | CAUGHT |
+| the filter registered anew after every readiness | CAUGHT |
+| an EV_DELETE for a filter that fired | CAUGHT |
+
 ## 4. Provided buffers are picked by the loop
 
 io_uring picks a buffer from a group itself. Here the loop does: a group is the caller's memory
@@ -431,7 +465,8 @@ As in `uring`, from `core`: the heap orders every deadline, the nearest one boun
 wait, and a passed deadline is a cancel the loop issues (decision 11, point 1). A cancel of an
 operation that waits for readiness unlinks it from its descriptor's list and ends it at once
 with `canceled`. The filter is left to fire: it is one-shot, and the reap finds no operation
-waiting and does nothing.
+waiting and does nothing. Point 3 says what happens when a multishot operation starts before it
+fires.
 
 **Amended on 2026-09-26, by Camilo's ruling of that day: a timer event bounds the wait, and the
 `kevent` call that waits carries no timeout.** On macOS a `kevent` call with a timeout costs about

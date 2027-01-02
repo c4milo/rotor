@@ -51,7 +51,7 @@ pub fn reap(loop: *Loop, readiness: []const Kevent, events: []Event) u32 {
             continue;
         };
         const free_events = events[produced .. events.len - (readiness.len - position)];
-        produced += serve(loop, @intCast(ready.ident), filter, reported_of(ready), free_events);
+        produced += serve(loop, ready, filter, free_events);
     }
     assert(produced <= events.len);
     return produced;
@@ -72,23 +72,20 @@ fn reported_of(ready: *const Kevent) u64 {
     return if (ready.data > 0) @intCast(ready.data) else 0;
 }
 
-/// Serves the waiters of `descriptor` on `filter`, oldest first, until a call would block or fails,
-/// the successes have used `reported`, or `events` is full. The first waiter is always tried: a
-/// readiness that reports 0, such as the end of a stream, still ends or advances it. Returns how many
-/// events it wrote.
-fn serve(
-    loop: *Loop,
-    descriptor: core.Descriptor,
-    filter: Filter,
-    reported: u64,
-    events: []Event,
-) u32 {
+/// Serves the waiters of the descriptor `ready` names on `filter`, oldest first, until a call would
+/// block or fails, the successes have used the amount `ready` reports, or `events` is full. The
+/// first waiter is always tried: a readiness that reports 0, such as the end of a stream, still ends
+/// or advances it. Returns how many events it wrote.
+fn serve(loop: *Loop, ready: *const Kevent, filter: Filter, events: []Event) u32 {
     assert(events.len >= 1);
+    const descriptor: core.Descriptor = @intCast(ready.ident);
     // Null when nobody waits: the waiter was cancelled, and its one-shot filter fired all the same.
     const first = loop.waiters.first(descriptor, filter) orelse return 0;
-    // A multishot operation keeps its filter. The filter of any other operation has fired.
-    const kept = loop.tables.table.at(first).flags.multishot;
-    var left = reported;
+    const multishot = loop.tables.table.at(first).flags.multishot;
+    // A multishot operation keeps its filter. The filter of any other operation has fired, and so
+    // has a one-shot filter that a multishot operation found in the kernel (decision 12, point 3).
+    const kept = multishot and ready.flags & std.c.EV.ONESHOT == 0;
+    var left = reported_of(ready);
     var produced: u32 = 0;
     var departed = false;
     while (produced < events.len) {
@@ -100,7 +97,13 @@ fn serve(
         if (served.event.result < 0 or served.used >= left) break;
         left -= served.used;
     }
-    settle(loop, descriptor, filter, kept, departed);
+    if (multishot and !departed) {
+        // It is still first, and its filter reports again. One that fired is registered anew.
+        if (!kept) submit_module.register(loop, descriptor, filter, true);
+    } else {
+        // Whoever waits now gets a one-shot filter.
+        submit_module.after_leaving(loop, descriptor, filter, kept);
+    }
     return produced;
 }
 
@@ -135,15 +138,6 @@ fn serve_one(loop: *Loop, descriptor: core.Descriptor, filter: Filter, index: u3
     assert(popped == index);
     tables.finish(index, slot);
     return served;
-}
-
-/// Leaves the filter as the operations still waiting need it, once for the whole readiness. A
-/// multishot operation that is still first keeps its filter, which reports again. Otherwise the
-/// filter fired or its multishot operation ended, and `after_leaving` gives whoever waits now a
-/// one-shot filter.
-fn settle(loop: *Loop, descriptor: core.Descriptor, filter: Filter, kept: bool, departed: bool) void {
-    if (kept and !departed) return;
-    submit_module.after_leaving(loop, descriptor, filter, kept);
 }
 
 /// The slow path of a drain's reserved tags (decision 32), kept out of the tick. Decision 7 allows
@@ -211,6 +205,19 @@ const Fixture = struct {
         try testing.expectEqual(@as(u32, 0), try fixture.loop.tick(&events, 0));
     }
 
+    /// Cancels a receive that waits on the first end, which leaves its one-shot filter in the kernel.
+    fn leave_one_shot_filter(fixture: *Fixture) !void {
+        var unused: [1]u8 = undefined;
+        var handles: [1]core.Handle = undefined;
+        const receive = Operation.receive(0, fixture.pair[0], &unused);
+        try testing.expectEqual(@as(u32, 1), fixture.loop.submit(&.{receive}, &handles));
+        var events: [1]Event = undefined;
+        try testing.expectEqual(@as(u32, 0), try fixture.loop.tick(&events, 0));
+        fixture.loop.cancel(handles[0]);
+        try testing.expectEqual(@as(u32, 1), try fixture.loop.tick(&events, 0));
+        try testing.expectError(error.Canceled, events[0].outcome());
+    }
+
     /// The first end reported readable, as the kernel would report it.
     fn readable(fixture: *const Fixture, data: isize, flags: u16) Kevent {
         var ready = queue_module.descriptor_event(fixture.pair[0], std.c.EVFILT.READ, flags);
@@ -236,6 +243,42 @@ test "one readiness serves a multishot receive until the bytes it reported are r
         try testing.expectEqual(@as(u32, Fixture.buffer_bytes), try event.outcome());
     }
     // The receive goes on and keeps its filter, so the readiness changed no registration.
+    try testing.expectEqual(@as(u32, 0), fixture.loop.changes_used);
+}
+
+test "a multishot receive registers its filter anew once, when a one-shot filter was there" {
+    if (!builtin.os.tag.isDarwin()) return error.SkipZigTest;
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.deinit();
+    try fixture.leave_one_shot_filter();
+    try fixture.wait(&.{Operation.receive_group(1, fixture.pair[0], fixture.group)});
+
+    // The one-shot filter fires for the first byte, so the readiness adds one registration. The
+    // filter stays from then on, and the next readiness adds none.
+    for ([_]u32{ 1, 0 }) |registrations| {
+        try fixture.send(1);
+        var events: [Fixture.buffers]Event = undefined;
+        try testing.expectEqual(@as(u32, 1), try fixture.loop.tick(&events, core.constants.ns_per_s));
+        try testing.expect(events[0].flags.more);
+        try testing.expectEqual(registrations, fixture.loop.changes_used);
+    }
+}
+
+test "a multishot receive that ends on a one-shot filter deletes no filter" {
+    if (!builtin.os.tag.isDarwin()) return error.SkipZigTest;
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.deinit();
+    try fixture.leave_one_shot_filter();
+    try fixture.wait(&.{Operation.receive_group(1, fixture.pair[0], fixture.group)});
+
+    // The end of the stream ends the receive. Its filter fired and is gone, so the kernel would
+    // refuse an EV_DELETE.
+    try testing.expectEqual(@as(c_int, 0), std.c.shutdown(fixture.pair[1], std.c.SHUT.WR));
+    var events: [Fixture.buffers]Event = undefined;
+    try testing.expectEqual(@as(u32, 1), try fixture.loop.tick(&events, core.constants.ns_per_s));
+    try testing.expect(!events[0].flags.more);
     try testing.expectEqual(@as(u32, 0), fixture.loop.changes_used);
 }
 
