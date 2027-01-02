@@ -65,31 +65,39 @@ operation, so a burst of datagrams or connections took one tick, and one `kevent
 (decision 15, "One correction worth recording").
 
 **Added on 2027-01-01: a multishot operation can start on a one-shot filter.** A canceled operation
-leaves its one-shot filter in the kernel (point 7), and so does one whose deadline passed. When a
-multishot operation then starts on the same descriptor, its EV_ADD without `EV_ONESHOT` does not
-change that filter: it stays one-shot. So the filter fired once and was gone, and the multishot
-operation gave one event and then none.
+leaves its one-shot filter in the kernel (point 7), and so does one whose deadline passed. A
+multishot operation can then start on the same descriptor. Its EV_ADD without `EV_ONESHOT` does not
+change that filter, which stays one-shot. Before this change, the filter fired once and was gone. The
+multishot operation gave one event and then none.
 
-The kernel sets `EV_ONESHOT` in the event of a filter that fired once, and not in the event of a kept
-filter. Measured on macOS 26.7.3 on 2027-01-01 with a C probe, on a stream socket, a datagram socket
-and a listener with `EVFILT_READ`, and on a stream socket with `EVFILT_WRITE`. The reap reads that
-flag. When a multishot operation goes on after such an event, the reap registers its filter anew,
-in the next tick's own `kevent` call. When the operation ends at that event, the reap sends no
-EV_DELETE, because the filter is gone.
+The kernel returns the flags of a filter in its event. So `EV_ONESHOT` is set in the event of a
+one-shot filter, and not in the event of a kept filter, which is one added without `EV_ONESHOT`. A C
+probe showed both facts on macOS 26.7.3 on 2027-01-01. It used `EVFILT_READ` on a stream socket, a
+datagram socket and a listener, and `EVFILT_WRITE` on a stream socket.
 
-It costs one test of a flag for each readiness that has a waiter, and one more change each time a
-multishot operation started on a one-shot filter. Alternatives:
+The reap reads that flag. When a multishot operation goes on after such an event, the reap registers
+its filter anew, in the next tick's own `kevent` call. When the operation ends at that event, the
+reap sends no EV_DELETE, because the filter is gone.
+
+**A close drops the changes of its descriptor that the kernel does not have yet.** The registration
+above waits on the changelist until the next tick's call. A close in that tick runs first, and an
+accept in the same flush can take the descriptor's number. The kept filter would then report the new
+socket, also when no operation waits on it, and each wait of the loop would end at once.
+
+The fix costs one flag test for each readiness whose first waiter is multishot. It costs one more
+change each time a multishot operation starts on a one-shot filter. Each close reads the changes on
+the list, which are at most `changes_max`. Alternatives:
 
 - **An EV_DELETE before the EV_ADD of each multishot operation.** On a new descriptor there is no
   filter, so the kernel refuses the EV_DELETE. A call that returns a refusal does not read readiness
   (point 10), so each new connection would cost a tick.
 - **An EV_DELETE when the last one-shot operation is canceled.** Each such cancel and each passed
-  deadline would pay for a change, and most are not followed by a multishot operation. A close before
-  the next tick removes the filter first, and the kernel then refuses the EV_DELETE.
+  deadline would send one more change, also when no multishot operation follows. A close before the
+  next tick removes the filter first, and the kernel then refuses the EV_DELETE.
 
-`conformance_multishot_after_cancel.zig` runs these steps on every backend: a receive, an accept and
-a receive of datagrams. Mutations, measured against `zig build test-kqueue` and
-`zig build test-conformance-kqueue`:
+`conformance_multishot_after_cancel.zig` starts a multishot operation after a canceled one on every
+backend: a receive, an accept and a receive of datagrams. It also tests a receive whose deadline
+passed. Mutations, measured against `zig build test-kqueue` and `zig build test-conformance-kqueue`:
 
 | mutation | result |
 |---|---|
@@ -97,6 +105,9 @@ a receive of datagrams. Mutations, measured against `zig build test-kqueue` and
 | the filter registered anew as one-shot | CAUGHT |
 | the filter registered anew after every readiness | CAUGHT |
 | an EV_DELETE for a filter that fired | CAUGHT |
+| the filter not registered anew when the call would block | CAUGHT |
+| a close that keeps the changes of its descriptor | CAUGHT |
+| a close that drops the changes of every descriptor | CAUGHT |
 
 ## 4. Provided buffers are picked by the loop
 

@@ -83,7 +83,7 @@ fn serve(loop: *Loop, ready: *const Kevent, filter: Filter, events: []Event) u32
     const first = loop.waiters.first(descriptor, filter) orelse return 0;
     const multishot = loop.tables.table.at(first).flags.multishot;
     // A multishot operation keeps its filter. The filter of any other operation has fired, and so
-    // has a one-shot filter that a multishot operation found in the kernel (decision 12, point 3).
+    // has a one-shot filter that was there when the multishot operation started (decision 12, point 3).
     const kept = multishot and ready.flags & std.c.EV.ONESHOT == 0;
     var left = reported_of(ready);
     var produced: u32 = 0;
@@ -101,7 +101,7 @@ fn serve(loop: *Loop, ready: *const Kevent, filter: Filter, events: []Event) u32
         // It is still first, and its filter reports again. One that fired is registered anew.
         if (!kept) submit_module.register(loop, descriptor, filter, true);
     } else {
-        // Whoever waits now gets a one-shot filter.
+        // The next operation that waits, if there is one, gets a one-shot filter.
         submit_module.after_leaving(loop, descriptor, filter, kept);
     }
     return produced;
@@ -208,12 +208,9 @@ const Fixture = struct {
     /// Cancels a receive that waits on the first end, which leaves its one-shot filter in the kernel.
     fn leave_one_shot_filter(fixture: *Fixture) !void {
         var unused: [1]u8 = undefined;
-        var handles: [1]core.Handle = undefined;
-        const receive = Operation.receive(0, fixture.pair[0], &unused);
-        try testing.expectEqual(@as(u32, 1), fixture.loop.submit(&.{receive}, &handles));
+        try fixture.wait(&.{Operation.receive(0, fixture.pair[0], &unused)});
+        fixture.loop.cancel_all();
         var events: [1]Event = undefined;
-        try testing.expectEqual(@as(u32, 0), try fixture.loop.tick(&events, 0));
-        fixture.loop.cancel(handles[0]);
         try testing.expectEqual(@as(u32, 1), try fixture.loop.tick(&events, 0));
         try testing.expectError(error.Canceled, events[0].outcome());
     }
@@ -263,6 +260,22 @@ test "a multishot receive registers its filter anew once, when a one-shot filter
         try testing.expect(events[0].flags.more);
         try testing.expectEqual(registrations, fixture.loop.changes_used);
     }
+}
+
+test "a one-shot filter that fired with nothing to receive is registered anew for a multishot" {
+    if (!builtin.os.tag.isDarwin()) return error.SkipZigTest;
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.deinit();
+    try fixture.leave_one_shot_filter();
+    try fixture.wait(&.{Operation.receive_group(1, fixture.pair[0], fixture.group)});
+
+    // Reported ready, as when another reader took the bytes first.
+    const fired = [_]Kevent{fixture.readable(1, std.c.EV.ONESHOT)};
+    var events: [1]Event = undefined;
+    try testing.expectEqual(@as(u32, 0), reap(&fixture.loop, &fired, &events));
+    try testing.expectEqual(@as(u32, 1), fixture.loop.changes_used);
+    try testing.expectEqual(@as(u16, std.c.EV.ADD), fixture.loop.changes[0].flags);
 }
 
 test "a multishot receive that ends on a one-shot filter deletes no filter" {

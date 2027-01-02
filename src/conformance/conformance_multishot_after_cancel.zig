@@ -10,13 +10,13 @@ const core = @import("core");
 const backend = @import("backend");
 const conformance = @import("conformance.zig");
 const tcp = @import("conformance_tcp.zig");
+const udp_burst = @import("conformance_udp_burst.zig");
 
 const Harness = conformance.Harness;
 const Address = core.Address;
 const Event = core.Event;
 const Handle = core.Handle;
 const Operation = core.Operation;
-const Outbound = core.datagram.Outbound;
 const sync = backend.sync;
 
 const group_buffers = 8;
@@ -33,7 +33,7 @@ const ended = 1;
 const multishot = 2;
 const arrival = 3;
 
-/// How many times something arrives. Two show the fault, and the third shows that it stays fixed.
+/// How many times something arrives. Without the fix, the second arrival gives no event.
 const arrivals = 3;
 
 /// The deadline of an operation that ends with `timeout`.
@@ -152,13 +152,7 @@ test "a multishot receive of datagrams after a canceled readable gives an event 
     defer sync.close_now(receiver);
     const sender = try sync.open_datagram(.ipv4, null, .{});
     defer sync.close_now(sender);
-    const to: Outbound = .{
-        .peer = try sync.local_address(receiver),
-        .local = undefined,
-        .segment_bytes = 0,
-        .ecn = .not_ect,
-        .flags = .{ .peer = true },
-    };
+    const to = udp_burst.outbound(try sync.local_address(receiver));
 
     try start_and_end(&harness, Operation.readable(ended, receiver), .cancel);
     const handle = try start_multishot(&harness, Operation.receive_from(multishot, receiver, group));
